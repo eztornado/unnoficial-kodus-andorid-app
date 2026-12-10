@@ -24,14 +24,21 @@ El proyecto está en fase de definición. La especificación técnica del primer
 
 ## Compilación
 
-*(Pendiente: se añadirá al crear el scaffold de Flutter en el HITO 1.)*
+Requisitos: [Flutter SDK](https://docs.flutter.dev/get-started/install) ≥ 3.50 (canales estable).
 
 ```bash
-# Requisitos previos: Flutter SDK >= 3.x
 flutter pub get
 flutter run            # dispositivo/emulador conectado
-flutter build apk      # build de Android
+flutter analyze        # análisis estático
+flutter test           # tests
+flutter build apk      # build release de Android
 ```
+
+La primera vez que abras la app se mostrará el onboarding: introduce la URL de tu instancia self-hosted (ej. `https://kodus.midominio.com`) y un token de API. El token se guarda cifrado en el dispositivo.
+
+## CI
+
+GitHub Actions (`.github/workflows/ci.yml`) ejecuta `analyze` + `test` y compila un APK debug en cada PR a `main`.
 
 ## Licencia
 
