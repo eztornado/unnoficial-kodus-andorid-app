@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../models/issue.dart';
 import '../models/byok.dart';
 import '../models/kody_rule.dart';
+import '../models/organization.dart';
 import '../models/pull_request.dart';
 import '../models/review_settings.dart';
 import '../models/suggestion.dart';
@@ -344,5 +345,74 @@ class KodusApiClient {
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return RulesLibraryPage.fromJson(payload);
+  }
+
+  /// `GET /team/` — equipos de la organización autenticada
+  /// (TeamListResponseDto).
+  Future<List<Team>> fetchTeams() async {
+    final response = await _dio.get<dynamic>('/team/');
+    _requireOk(response);
+    final body = response.data;
+    final List<dynamic> list;
+    if (body is List<dynamic>) {
+      list = body;
+    } else if (body is Map<String, dynamic>) {
+      list = (body['data'] as List<dynamic>? ?? const []);
+    } else {
+      list = const [];
+    }
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(Team.fromJson)
+        .toList();
+  }
+
+  /// `GET /code-management/repositories/selected?teamId=…` — repositorios
+  /// seleccionados del equipo (CodeManagementRepositoriesResponseDto).
+  ///
+  /// Pagina en bucle (100/página) hasta agotar resultados para no truncar
+  /// equipos grandes (review Kody, PR #12), con tope de seguridad de 10
+  /// páginas.
+  Future<List<CodeRepository>> fetchSelectedRepositories(
+    String teamId,
+  ) async {
+    final repos = <CodeRepository>[];
+    const perPage = 100;
+    const maxPages = 10;
+    for (var page = 1; page <= maxPages; page++) {
+      final response = await _dio.get<dynamic>(
+        '/code-management/repositories/selected',
+        queryParameters: {
+          'teamId': teamId,
+          'page': '$page',
+          'perPage': '$perPage',
+        },
+      );
+      _requireOk(response);
+      final batch = _parseRepositories(response.data);
+      repos.addAll(batch);
+      if (batch.length < perPage) break;
+    }
+    return repos;
+  }
+
+  /// Extrae la lista de repos de las variantes de shape conocidas:
+  /// array en raíz, en `data` o en `repositories`.
+  List<CodeRepository> _parseRepositories(Object? body) {
+    List<dynamic> raw = const [];
+    if (body is List<dynamic>) {
+      raw = body;
+    } else if (body is Map<String, dynamic>) {
+      final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+      if (payload['data'] is List<dynamic>) {
+        raw = payload['data'] as List<dynamic>;
+      } else if (payload['repositories'] is List<dynamic>) {
+        raw = payload['repositories'] as List<dynamic>;
+      }
+    }
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(CodeRepository.fromJson)
+        .toList();
   }
 }

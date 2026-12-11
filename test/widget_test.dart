@@ -7,6 +7,7 @@ import 'package:kodus_mobile/core/api/jwt.dart';
 import 'package:kodus_mobile/core/models/byok.dart';
 import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/kody_rule.dart';
+import 'package:kodus_mobile/core/models/organization.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/models/review_settings.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
@@ -130,6 +131,37 @@ void main() {
       expect(ByokTestResult.fromJson({'ok': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'valid': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'success': false}).ok, isFalse);
+    });
+  });
+
+  group('Organización: Team y CodeRepository (parseo tolerante)', () {
+    test('Team mapea uuid y name', () {
+      final t = Team.fromJson({'uuid': 'team-1', 'name': 'Plataforma'});
+      expect(t.id, 'team-1');
+      expect(t.name, 'Plataforma');
+    });
+
+    test('CodeRepository mapea el DTO completo', () {
+      final r = CodeRepository.fromJson({
+        'id': 'repo-1',
+        'name': 'kodus-ai',
+        'full_name': 'org/kodus-ai',
+        'http_url': 'https://github.com/org/kodus-ai',
+        'language': 'TypeScript',
+        'visibility': 'private',
+        'selected': true,
+        'default_branch': 'main',
+      });
+      expect(r.id, 'repo-1');
+      expect(r.fullName, 'org/kodus-ai');
+      expect(r.selected, isTrue);
+      expect(r.language, 'TypeScript');
+    });
+
+    test('CodeRepository con payload vacío no lanza', () {
+      final r = CodeRepository.fromJson({});
+      expect(r.selected, isFalse);
+      expect(r.name, 'Sin nombre');
     });
   });
 

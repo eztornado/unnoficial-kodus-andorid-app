@@ -274,6 +274,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => context.push('/rules'),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.groups_outlined),
+                    title: const Text('Equipos y repositorios'),
+                    subtitle: const Text(
+                      'Equipos de la organización y repos conectados',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/organization'),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 FilledButton.tonalIcon(
                   onPressed: () async {

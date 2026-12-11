@@ -5,6 +5,7 @@ import '../core/storage/session_controller.dart';
 import '../features/byok/byok_screen.dart';
 import '../features/cockpit/cockpit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import '../features/organization/organization_screen.dart';
 import '../features/prs/pull_request_detail_screen.dart';
 import '../features/prs/pull_requests_screen.dart';
 import '../features/rules/rules_screen.dart';
@@ -50,6 +51,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/rules',
         builder: (context, state) => const RulesScreen(),
+      ),
+      GoRoute(
+        path: '/organization',
+        builder: (context, state) => const OrganizationScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) => HomeShell(location: state.matchedLocation, child: child),
