@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/models/pull_request.dart';
 import '../../core/storage/session_controller.dart';
+import 'pull_request_detail_screen.dart';
 import 'pull_requests_controller.dart';
+import 'state_chip.dart';
 
 /// Listado de Pull Requests revisados por Kody en la instancia conectada.
 class PullRequestsScreen extends ConsumerStatefulWidget {
@@ -101,7 +105,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
               itemBuilder: (context, i) {
                 final pr = prs[i];
                 return ListTile(
-                  leading: _StateChip(state: pr.state),
+                  leading: StateChip(state: pr.state),
                   title: Text(
                     pr.title.isEmpty ? 'PR #${pr.number ?? pr.id}' : pr.title,
                     maxLines: 2,
@@ -118,6 +122,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
                           _shortDate(pr.updatedAt!),
                           style: theme.textTheme.bodySmall,
                         ),
+                  onTap: () => _openDetail(context, pr),
                 );
               },
             );
@@ -129,34 +134,17 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
 
   String _shortDate(DateTime d) =>
       '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}';
-}
 
-class _StateChip extends StatelessWidget {
-  const _StateChip({required this.state});
-
-  final String state;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (color, label) = switch (state.toLowerCase()) {
-      'open' || 'opened' => (Colors.green, 'ABIERTO'),
-      'merged' => (Colors.indigo, 'MERGEADO'),
-      'closed' => (Colors.red, 'CERRADO'),
-      'changes_requested' || 'changesrequested' => (
-        Colors.orange,
-        'CAMBIOS',
-      ),
-      _ => (theme.colorScheme.onSurfaceVariant, state.toUpperCase()),
-    };
-    return Chip(
-      visualDensity: VisualDensity.compact,
-      backgroundColor: color.withValues(alpha: 0.15),
-      side: BorderSide(color: color.withValues(alpha: 0.4)),
-      label: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(color: color),
-      ),
-    );
+  void _openDetail(BuildContext context, PullRequest pr) {
+    final uri = PullRequestRef(
+      id: pr.id,
+      number: pr.number,
+      title: pr.title,
+      repository: pr.repository,
+      state: pr.state,
+      url: pr.url,
+      repositoryId: pr.repositoryId,
+    ).toUri();
+    context.go(uri.toString());
   }
 }

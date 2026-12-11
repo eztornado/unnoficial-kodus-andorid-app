@@ -2,8 +2,10 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
+import 'package:kodus_mobile/core/models/suggestion.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
 import 'package:kodus_mobile/core/storage/session_controller.dart';
+import 'package:kodus_mobile/features/prs/pull_request_detail_screen.dart';
 import 'package:kodus_mobile/notifications/notification_service.dart';
 import 'package:kodus_mobile/notifications/pr_changes.dart';
 
@@ -16,6 +18,109 @@ void main() {
         state: state,
         number: int.tryParse(id),
       );
+
+  group('PullRequestRef.identifiable (fetchSuggestions)', () {
+    test('identificable con url', () {
+      expect(
+        PullRequestRef(id: 'a', url: 'https://github.com/x/y/pull/1')
+            .identifiable,
+        isTrue,
+      );
+    });
+
+    test('identificable con repositoryId + number', () {
+      expect(
+        PullRequestRef(id: 'a', repositoryId: 'repo-1', number: 7).identifiable,
+        isTrue,
+      );
+    });
+
+    test('no identificable sin url ni repositoryId, o sin number', () {
+      expect(PullRequestRef(id: 'a').identifiable, isFalse);
+      expect(
+        PullRequestRef(id: 'a', repositoryId: 'repo-1').identifiable,
+        isFalse,
+      );
+    });
+
+    test('fetchSuggestions lanza ArgumentError si no hay identificación', () {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+      );
+      expect(
+        () => client.fetchSuggestions(prNumber: 7),
+        throwsArgumentError,
+      );
+    });
+  });
+
+  group('deep-link de notificaciones', () {
+    test('PullRequestRef.toUri apunta a /pull-requests/detail con query', () {
+      final uri = PullRequestRef(
+        id: 'abc-1',
+        number: 42,
+        title: 'feat: detalle',
+        repository: 'kodus-ai',
+        state: 'open',
+        url: 'https://github.com/kodustech/kodus-ai/pull/42',
+      ).toUri();
+
+      expect(uri.path, '/pull-requests/detail');
+      expect(uri.queryParameters['id'], 'abc-1');
+      expect(uri.queryParameters['number'], '42');
+      expect(uri.queryParameters['state'], 'open');
+      expect(uri.queryParameters['url'], contains('github.com'));
+
+      // Y el round-trip desde query params reconstruye la referencia.
+      final rebuilt = PullRequestRef.fromQuery(uri.queryParameters);
+      expect(rebuilt.id, 'abc-1');
+      expect(rebuilt.number, 42);
+      expect(rebuilt.title, 'feat: detalle');
+    });
+
+    test('payloadToDetailUri reconstruye la URI desde el JSON del payload', () {
+      final uri = NotificationService.payloadToDetailUri(
+        '{"id":"abc-1","number":42,"title":"feat: detalle",'
+        '"repository":"kodus-ai","state":"open",'
+        '"url":"https://github.com/kodustech/kodus-ai/pull/42"}',
+      );
+      expect(uri, isNotNull);
+      expect(uri!.path, '/pull-requests/detail');
+      expect(uri.queryParameters['id'], 'abc-1');
+      expect(uri.queryParameters['state'], 'open');
+      expect(uri.queryParameters['url'], contains('github.com'));
+    });
+
+    test('payloadToDetailUri devuelve null con JSON inválido', () {
+      expect(NotificationService.payloadToDetailUri('no-json'), isNull);
+    });
+  });
+
+  group('Suggestion.fromJson (parseo tolerante)', () {
+    test('mapea el shape del DTO real', () {
+      final s = Suggestion.fromJson({
+        'id': 'sug-1',
+        'oneSentenceSummary': 'Extrae la validación a un helper',
+        'suggestionContent': 'Considera extraer…',
+        'severity': 'HIGH',
+        'label': 'Mantenibilidad',
+        'filePath': 'lib/main.dart',
+        'relevantLinesStart': 12,
+      });
+
+      expect(s.id, 'sug-1');
+      expect(s.summary, 'Extrae la validación a un helper');
+      expect(s.normalizedSeverity, 'high');
+      expect(s.locationLabel, 'lib/main.dart:12');
+    });
+
+    test('sin filePath → nivel PR; con payload vacío no lanza', () {
+      final empty = Suggestion.fromJson({});
+      expect(empty.locationLabel, 'nivel PR');
+      expect(empty.normalizedSeverity, 'medium');
+    });
+  });
 
   group('KodusApiClient.normalizeBaseUrl', () {
     test('antepone https:// si falta el esquema y quita la barra final', () {
@@ -195,6 +300,20 @@ void main() {
   });
 
   group('PullRequest.fromJson (parseo tolerante)', () {
+    test('extrae repositoryId del objeto repo o del campo plano', () {
+      final fromRepoObj = PullRequest.fromJson({
+        'id': 'a',
+        'repository': {'id': 'repo-uuid-1', 'name': 'kodus-ai'},
+      });
+      expect(fromRepoObj.repositoryId, 'repo-uuid-1');
+
+      final fromFlat = PullRequest.fromJson({
+        'id': 'b',
+        'repositoryId': 'repo-uuid-2',
+      });
+      expect(fromFlat.repositoryId, 'repo-uuid-2');
+    });
+
     test('mapea campos estándar', () {
       final pr = PullRequest.fromJson({
         'id': 'abc-123',

@@ -38,7 +38,7 @@ La primera vez que abras la app se mostrará el onboarding: introduce la URL de 
 
 ### Notificaciones de PRs
 
-Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en background (WorkManager en Android, BGTaskScheduler en iOS) cada 15/30/60 min o 4 h y notifica PRs nuevos y cambios de estado (abierto → mergeado, cambios solicitados…). Puedes silenciar repositorios concretos y comprobar manualmente con "Comprobar ahora". En Android se solicita el permiso `POST_NOTIFICATIONS` al activar; en iOS respeta Background App Refresh.
+Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en background (WorkManager en Android, BGTaskScheduler en iOS) cada 15/30/60 min o 4 h y notifica PRs nuevos y cambios de estado (abierto → mergeado, cambios solicitados…). **Al tocar una notificación se abre el detalle del PR** con las sugerencias de review de Kody agrupadas por severidad y archivo. Puedes silenciar repositorios concretos y comprobar manualmente con "Comprobar ahora". En Android se solicita el permiso `POST_NOTIFICATIONS` al activar; en iOS respeta Background App Refresh.
 
 ## CI
 
