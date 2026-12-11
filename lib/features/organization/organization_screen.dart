@@ -14,7 +14,7 @@ class OrganizationScreen extends ConsumerStatefulWidget {
 
 class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
   late Future<List<Team>?> _teams;
-  Team? _selectedTeam;
+  String? _selectedTeamId;
   Future<List<CodeRepository>?>? _repos;
 
   @override
@@ -29,17 +29,16 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     final teams = await api.fetchTeams();
     if (!mounted) return teams;
     if (teams.isNotEmpty) {
-      // Conserva la selección manual del usuario si el equipo sigue en la
-      // lista; usa teams.first solo al inicializar (review Kody, PR #12).
-      final previousId = _selectedTeam?.id;
-      final kept = previousId == null
-          ? null
-          : teams.where((t) => t.id == previousId).toList();
-      if (kept != null && kept.isNotEmpty) {
-        setState(() => _selectedTeam = kept.first);
+      // Conserva la selección manual del usuario por ID (no por identidad de
+      // objeto: la recarga crea instancias nuevas y el DropdownButton
+      // compararía por == y rompería — review Kody, PR #12).
+      final previousId = _selectedTeamId;
+      final exists = previousId != null && teams.any((t) => t.id == previousId);
+      if (exists) {
+        setState(() => _selectedTeamId = previousId);
       } else {
         setState(() {
-          _selectedTeam = teams.first;
+          _selectedTeamId = teams.first.id;
           _repos = api.fetchSelectedRepositories(teams.first.id);
         });
       }
@@ -47,23 +46,23 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     return teams;
   }
 
-  void _selectTeam(Team team) {
-    if (team.id == _selectedTeam?.id) return;
-    _loadReposFor(team);
+  void _selectTeam(String teamId) {
+    if (teamId == _selectedTeamId) return;
+    _loadReposFor(teamId);
   }
 
-  void _loadReposFor(Team team) {
+  void _loadReposFor(String teamId) {
     final api = ref.read(apiClientProvider);
     if (api == null) return;
     setState(() {
-      _selectedTeam = team;
-      _repos = api.fetchSelectedRepositories(team.id);
+      _selectedTeamId = teamId;
+      _repos = api.fetchSelectedRepositories(teamId);
     });
   }
 
   void _retryRepos() {
-    final team = _selectedTeam;
-    if (team != null) _loadReposFor(team);
+    final teamId = _selectedTeamId;
+    if (teamId != null) _loadReposFor(teamId);
   }
 
   @override
@@ -138,13 +137,13 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
                   child: ListTile(
                     leading: const Icon(Icons.groups_outlined),
                     title: const Text('Equipo'),
-                    trailing: DropdownButton<Team>(
-                      value: _selectedTeam,
+                    trailing: DropdownButton<String>(
+                      value: _selectedTeamId,
                       items: [
                         for (final t in teams)
-                          DropdownMenuItem(value: t, child: Text(t.name)),
+                          DropdownMenuItem(value: t.id, child: Text(t.name)),
                       ],
-                      onChanged: (t) => t != null ? _selectTeam(t) : null,
+                      onChanged: (id) => id != null ? _selectTeam(id) : null,
                     ),
                   ),
                 ),
