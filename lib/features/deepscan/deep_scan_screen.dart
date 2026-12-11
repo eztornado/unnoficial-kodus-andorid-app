@@ -51,7 +51,15 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
           }
           final scans = snapshot.data;
           if (scans == null) {
-            return _ScanMessage(icon: Icons.lock_outline, message: 'Sin sesión configurada');
+            // Sin sesión al montar. Ofrece reintento por si la sesión se
+            // restaura más tarde (review Kody, PR #13).
+            return _ScanMessage(
+              icon: Icons.lock_outline,
+              message: 'Sin sesión configurada',
+              detail: 'Cuando la app esté conectada a la instancia, '
+                  'pulsa Reintentar.',
+              onRetry: _reload,
+            );
           }
           if (scans.isEmpty) {
             return _ScanMessage(
