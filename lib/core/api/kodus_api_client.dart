@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../models/pull_request.dart';
 import '../models/suggestion.dart';
+import '../models/usage_overview.dart';
 
 /// Cliente HTTP para la API de una instancia Kodus (self-hosted o Kodus Cloud).
 ///
@@ -189,5 +190,27 @@ class KodusApiClient {
       files: parse(groups['files']),
       prLevel: parse(groups['prLevel']),
     );
+  }
+
+  /// `GET /usage/tokens/overview?startDate=…&endDate=…` — resumen de
+  /// consumo de tokens del periodo (UsageOverviewReportContract): totales,
+  /// coste, serie diaria y desglose por modelo.
+  Future<UsageOverview> fetchUsageOverview({
+    required String startDate,
+    required String endDate,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/usage/tokens/overview',
+      queryParameters: {
+        'startDate': startDate,
+        'endDate': endDate,
+        'timezone': 'UTC',
+      },
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    // Tolerante al wrapper ApiResponseBaseDto (`data`) o payload en raíz.
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    return UsageOverview.fromJson(payload);
   }
 }
