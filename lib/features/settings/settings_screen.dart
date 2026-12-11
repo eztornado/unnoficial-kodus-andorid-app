@@ -262,6 +262,18 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => context.push('/review-settings'),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.rule_outlined),
+                    title: const Text('Reglas de review'),
+                    subtitle: const Text(
+                      'Reglas activas y Biblioteca de Kody',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/rules'),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 FilledButton.tonalIcon(
                   onPressed: () async {
