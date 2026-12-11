@@ -1,4 +1,3 @@
-import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,13 +38,9 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
   Future<(ByokConfig?, List<ByokProvider>)?> _load() async {
     final api = ref.read(apiClientProvider);
     if (api == null) return null;
-    // Un 404 del config es el caso legítimo "sin BYOK configurado"; otros
-    // errores de red se propagan para que la UI ofrezca reintento
-    // (review Kody, PR #9).
-    final config = await api.fetchByokConfig().catchError((Object e) {
-      if (e is DioException && e.response?.statusCode == 404) return null;
-      throw e;
-    });
+    // fetchByokConfig devuelve null si no hay config (404 gestionado en el
+    // cliente); los errores de red propagan a la rama de reintento.
+    final config = await api.fetchByokConfig();
     final providers = await api.fetchByokProviders();
     return (config, providers);
   }

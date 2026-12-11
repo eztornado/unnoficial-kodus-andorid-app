@@ -7,6 +7,7 @@ import 'package:kodus_mobile/core/api/jwt.dart';
 import 'package:kodus_mobile/core/models/byok.dart';
 import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
+import 'package:kodus_mobile/core/models/review_settings.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
 import 'package:kodus_mobile/core/models/usage_overview.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
@@ -128,6 +129,22 @@ void main() {
       expect(ByokTestResult.fromJson({'ok': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'valid': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'success': false}).ok, isFalse);
+    });
+  });
+
+  group('ReviewSettings.fromJson (parseo tolerante)', () {
+    test('mapea el shape documentado de review_mode_config', () {
+      final s = ReviewSettings.fromJson({
+        'mode': 'comment',
+        'threshold': 'medium',
+      });
+      expect(s.mode, 'comment');
+      expect(s.threshold, 'medium');
+      expect(s.isEmpty, isFalse);
+    });
+
+    test('payload vacío → vacío', () {
+      expect(ReviewSettings.fromJson({}).isEmpty, isTrue);
     });
   });
 

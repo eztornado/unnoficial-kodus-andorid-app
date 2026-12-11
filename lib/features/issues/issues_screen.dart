@@ -4,7 +4,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/issue.dart';
 import '../../core/storage/session_controller.dart';
 
-/// Listado de issues detectados por Kody (`GET /issues`), en modo lectura.
+/// Listado de issues detectados por Kody (`GET /issues`), en modo lectura,
+/// con filtros de severidad y estado (enums reales del backend:
+/// SeverityLevel = critical|high|medium|low; IssueStatus =
+/// open|resolved|dismissed).
 class IssuesScreen extends ConsumerStatefulWidget {
   const IssuesScreen({super.key});
 
@@ -14,6 +17,11 @@ class IssuesScreen extends ConsumerStatefulWidget {
 
 class _IssuesScreenState extends ConsumerState<IssuesScreen> {
   late Future<List<Issue>?> _issues;
+  String? _severity; // null = todas
+  String? _status; // null = todos
+
+  static const _severities = ['critical', 'high', 'medium', 'low'];
+  static const _statuses = ['open', 'resolved', 'dismissed'];
 
   @override
   void initState() {
@@ -24,112 +32,185 @@ class _IssuesScreenState extends ConsumerState<IssuesScreen> {
   Future<List<Issue>?> _load() async {
     final api = ref.read(apiClientProvider);
     if (api == null) return null;
-    return api.fetchIssues();
+    return api.fetchIssues(status: _status, severity: _severity);
   }
 
   void _reload() {
     setState(() => _issues = _load());
   }
 
+  void _setFilter({String? severity, String? status}) {
+    setState(() {
+      _severity = severity;
+      _status = status;
+      _issues = _load();
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final hasFilters = _severity != null || _status != null;
 
-    return RefreshIndicator(
-      onRefresh: () async => _reload(),
-      child: FutureBuilder<List<Issue>?>(
-        future: _issues,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(24),
-              children: [
-                Icon(
-                  Icons.cloud_off_outlined,
-                  size: 56,
-                  color: theme.colorScheme.onSurfaceVariant,
+    return Column(
+      children: [
+        // Filtros: severidad y estado como chips horizontales.
+        SizedBox(
+          height: 48,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            children: [
+              InputChip(
+                avatar: Icon(
+                  hasFilters ? Icons.filter_alt : Icons.filter_alt_off,
+                  size: 16,
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'No se pudieron cargar los issues',
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
+                label: Text(
+                  hasFilters
+                      ? 'Filtros: '
+                          '${[?_severity, ?_status].join(', ')}'
+                      : 'Sin filtros',
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  snapshot.error.toString(),
-                  style: theme.textTheme.bodySmall,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 16),
-                Center(
-                  child: FilledButton.icon(
-                    onPressed: _reload,
-                    icon: const Icon(Icons.refresh),
-                    label: const Text('Reintentar'),
+                onPressed: hasFilters ? () => _setFilter() : null,
+              ),
+              const SizedBox(width: 8),
+              for (final s in _severities)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(s),
+                    selected: _severity == s,
+                    onSelected: (selected) =>
+                        _setFilter(severity: selected ? s : null, status: _status),
                   ),
                 ),
-              ],
-            );
-          }
-          final issues = snapshot.data;
-          if (issues == null) {
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(24),
-              children: [
-                Icon(
-                  Icons.lock_outline,
-                  size: 56,
+              const SizedBox(width: 8),
+              for (final s in _statuses)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(s),
+                    selected: _status == s,
+                    onSelected: (selected) =>
+                        _setFilter(severity: _severity, status: selected ? s : null),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        if (hasFilters)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Los filtros consultan la API de la instancia',
+                style: theme.textTheme.labelSmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sin sesión configurada',
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            );
-          }
-          if (issues.isEmpty) {
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(24),
-              children: [
-                Icon(
-                  Icons.verified_outlined,
-                  size: 56,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sin issues',
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Kody no ha detectado issues.\nCuando aparezcan, los verás aquí.',
-                  style: theme.textTheme.bodyMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            );
-          }
-          return ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: issues.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) => _IssueTile(issue: issues[i]),
-          );
-        },
-      ),
+              ),
+            ),
+          ),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () async => _reload(),
+            child: FutureBuilder<List<Issue>?>(
+              future: _issues,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                if (snapshot.hasError) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      Icon(
+                        Icons.cloud_off_outlined,
+                        size: 56,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'No se pudieron cargar los issues',
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        snapshot.error.toString(),
+                        style: theme.textTheme.bodySmall,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 16),
+                      Center(
+                        child: FilledButton.icon(
+                          onPressed: _reload,
+                          icon: const Icon(Icons.refresh),
+                          label: const Text('Reintentar'),
+                        ),
+                      ),
+                    ],
+                  );
+                }
+                final issues = snapshot.data;
+                if (issues == null) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      Icon(
+                        Icons.lock_outline,
+                        size: 56,
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'Sin sesión configurada',
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  );
+                }
+                if (issues.isEmpty) {
+                  return ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(24),
+                    children: [
+                      Icon(
+                        Icons.verified_outlined,
+                        size: 56,
+                        color: theme.colorScheme.primary,
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        hasFilters ? 'Sin issues con estos filtros' : 'Sin issues',
+                        style: theme.textTheme.titleMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Kody no ha detectado issues.\nCuando aparezcan, los verás aquí.',
+                        style: theme.textTheme.bodyMedium,
+                        textAlign: TextAlign.center,
+                      ),
+                    ],
+                  );
+                }
+                return ListView.separated(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  itemCount: issues.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, i) => _IssueTile(issue: issues[i]),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

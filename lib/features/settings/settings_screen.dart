@@ -252,6 +252,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     onTap: () => context.push('/byok'),
                   ),
                 ),
+                const SizedBox(height: 8),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.tune),
+                    title: const Text('Configuración de review'),
+                    subtitle: const Text('Modo y umbral de la organización'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/review-settings'),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 FilledButton.tonalIcon(
                   onPressed: () async {
