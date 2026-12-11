@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "dev.eztornado.kodus_mobile"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications v19 requiere compilar contra API 37
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
