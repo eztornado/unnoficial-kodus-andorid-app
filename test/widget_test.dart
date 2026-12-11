@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/api/jwt.dart';
 import 'package:kodus_mobile/core/models/byok.dart';
+import 'package:kodus_mobile/core/models/cockpit_validation.dart';
 import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/kody_rule.dart';
 import 'package:kodus_mobile/core/models/organization.dart';
@@ -319,6 +320,23 @@ void main() {
       expect(issue.id, 'unknown');
       expect(issue.title, 'Sin título');
       expect(issue.normalizedSeverity, 'medium');
+    });
+  });
+
+  group('CockpitValidation.fromJson (parseo tolerante)', () {
+    test('mapea CockpitValidation con hasData y contador', () {
+      final v = CockpitValidation.fromJson({
+        'hasData': true,
+        'pullRequestsCount': 42,
+      });
+      expect(v.hasData, isTrue);
+      expect(v.pullRequestsCount, 42);
+    });
+
+    test('hasData como string y contador ausente', () {
+      final v = CockpitValidation.fromJson({'hasData': 'false'});
+      expect(v.hasData, isFalse);
+      expect(v.pullRequestsCount, isNull);
     });
   });
 

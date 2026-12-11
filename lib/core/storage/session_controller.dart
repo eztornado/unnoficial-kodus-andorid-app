@@ -9,22 +9,36 @@ final credentialsStoreProvider =
 
 /// Estado de la sesión contra la instancia Kodus.
 class SessionState {
-  const SessionState({this.baseUrl, this.token, this.initialized = false});
+  const SessionState({
+    this.baseUrl,
+    this.token,
+    this.organizationId,
+    this.initialized = false,
+  });
 
   /// URL base de la instancia self-hosted (o Kodus Cloud), ej.
   /// `https://kodus.midominio.com`.
   final String? baseUrl;
   final String? token;
 
+  /// Id de organización decodificado del JWT (cockpit/usage).
+  final String? organizationId;
+
   /// `true` cuando ya se intentó restaurar la sesión guardada al arrancar.
   final bool initialized;
 
   bool get isAuthenticated => baseUrl != null && token != null;
 
-  SessionState copyWith({String? baseUrl, String? token, bool? initialized}) {
+  SessionState copyWith({
+    String? baseUrl,
+    String? token,
+    String? organizationId,
+    bool? initialized,
+  }) {
     return SessionState(
       baseUrl: baseUrl ?? this.baseUrl,
       token: token ?? this.token,
+      organizationId: organizationId ?? this.organizationId,
       initialized: initialized ?? this.initialized,
     );
   }
@@ -40,9 +54,11 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> restore() async {
     final baseUrl = await _store.readBaseUrl();
     final token = await _store.readToken();
+    final organizationId = await _store.readOrganizationId();
     state = SessionState(
       baseUrl: baseUrl,
       token: token,
+      organizationId: organizationId,
       initialized: true,
     );
   }
@@ -50,13 +66,24 @@ class SessionController extends StateNotifier<SessionState> {
   /// Guarda la configuración de la instancia y marca la sesión como activa.
   Future<void> signIn({required String baseUrl, required String token}) async {
     await _store.save(baseUrl: baseUrl, token: token);
-    state = state.copyWith(baseUrl: baseUrl, token: token, initialized: true);
+    final organizationId = await _store.readOrganizationId();
+    state = state.copyWith(
+      baseUrl: baseUrl,
+      token: token,
+      organizationId: organizationId,
+      initialized: true,
+    );
   }
 
   /// Cierra la sesión y borra las credenciales del almacén seguro.
   Future<void> signOut() async {
     await _store.clear();
-    state = SessionState(baseUrl: null, token: null, initialized: true);
+    state = SessionState(
+      baseUrl: null,
+      token: null,
+      organizationId: null,
+      initialized: true,
+    );
   }
 }
 

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/models/cockpit_validation.dart';
 import '../../core/models/usage_overview.dart';
 import '../../core/storage/session_controller.dart';
 
@@ -16,11 +17,26 @@ class CockpitScreen extends ConsumerStatefulWidget {
 
 class _CockpitScreenState extends ConsumerState<CockpitScreen> {
   late Future<UsageOverview?> _usage;
+  Future<String?>? _orgName;
+  Future<CockpitValidation?>? _validation;
 
   @override
   void initState() {
     super.initState();
     _usage = _load();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadExtras());
+  }
+
+  void _loadExtras() {
+    if (!mounted) return; // el postFrameCallback puede ejecutarse tras dispose.
+    final orgId = ref.read(sessionProvider).organizationId;
+    final api = ref.read(apiClientProvider);
+    setState(() {
+      _orgName = api?.fetchOrganizationName();
+      _validation = (orgId != null && api != null)
+          ? api.fetchCockpitValidation(organizationId: orgId)
+          : null;
+    });
   }
 
   Future<UsageOverview?> _load() async {
@@ -35,6 +51,7 @@ class _CockpitScreenState extends ConsumerState<CockpitScreen> {
 
   void _reload() {
     setState(() => _usage = _load());
+    _loadExtras();
   }
 
   @override
@@ -59,6 +76,78 @@ class _CockpitScreenState extends ConsumerState<CockpitScreen> {
                 title: const Text('Instancia conectada'),
                 subtitle: Text(session.baseUrl ?? '—'),
               ),
+            ),
+            const SizedBox(height: 12),
+            // Nombre de la organización + validación de datos del cockpit.
+            FutureBuilder<String?>(
+              future: _orgName,
+              builder: (context, orgSnapshot) {
+                // Errores diferenciados del caso "sin datos" para no
+                // confundir un fallo de API con falta de configuración
+                // (review Kody, PR #14).
+                if (orgSnapshot.hasError) {
+                  return Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.cloud_off_outlined,
+                        color: theme.colorScheme.error,
+                      ),
+                      title: const Text('No se pudo cargar la organización'),
+                      subtitle: Text(
+                        orgSnapshot.error.toString(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                }
+                final name = orgSnapshot.data;
+                return FutureBuilder<CockpitValidation?>(
+                  future: _validation,
+                  builder: (context, valSnapshot) {
+                    if (valSnapshot.hasError) {
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.cloud_off_outlined,
+                            color: theme.colorScheme.error,
+                          ),
+                          title: Text(name ?? 'Organización'),
+                          subtitle: const Text(
+                            'Sin validación de datos (error de API)',
+                          ),
+                        ),
+                      );
+                    }
+                    final validation = valSnapshot.data;
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          validation?.hasData == true
+                              ? Icons.verified_outlined
+                              : Icons.info_outline,
+                          color:
+                              validation?.hasData == true
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                        ),
+                        title: Text(name ?? 'Organización'),
+                        subtitle: Text(
+                          valSnapshot.hasError
+                              ? 'Sin validación de datos (error de API)'
+                              : validation == null
+                              ? 'Sin validación de datos'
+                              : validation.hasData
+                              ? 'Cockpit con datos: '
+                                  '${validation.pullRequestsCount ?? 0} PRs analizados'
+                              : 'El cockpit aún no tiene datos: conecta '
+                                  'repositorios y ejecuta reviews',
+                        ),
+                      ),
+                    );
+                  },
+                );
+              },
             ),
             const SizedBox(height: 16),
             Text(
