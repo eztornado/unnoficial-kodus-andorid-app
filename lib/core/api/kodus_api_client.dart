@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../models/cockpit_validation.dart';
 import '../models/issue.dart';
 import '../models/byok.dart';
 import '../models/kody_rule.dart';
@@ -346,6 +347,35 @@ class KodusApiClient {
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return RulesLibraryPage.fromJson(payload);
+  }
+
+  /// `GET /organization/name` — nombre de la organización del usuario
+  /// autenticado (ApiStringResponseDto).
+  Future<String?> fetchOrganizationName() async {
+    final response = await _dio.get<Map<String, dynamic>>('/organization/name');
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final name = body['data'] ?? body['name'];
+    return name == null || name.toString().isEmpty
+        ? null
+        : name.toString();
+  }
+
+  /// `GET /cockpit/validate?organizationId=…` — ¿hay datos de cockpit y
+  /// cuántos PRs? (CockpitValidation).
+  Future<CockpitValidation?> fetchCockpitValidation({
+    required String organizationId,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/cockpit/validate',
+      queryParameters: {'organizationId': organizationId},
+    );
+    if (response.statusCode == 404) return null;
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    if (payload.isEmpty) return null;
+    return CockpitValidation.fromJson(payload);
   }
 
   /// `GET /security-scans?limit=…` — últimos escaneos profundos de los
