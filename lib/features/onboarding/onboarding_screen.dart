@@ -1,0 +1,167 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../core/api/kodus_api_client.dart';
+import '../../core/storage/session_controller.dart';
+
+/// Pantalla inicial de configuración: URL de la instancia self-hosted y
+/// token de acceso de la API.
+class OnboardingScreen extends ConsumerStatefulWidget {
+  const OnboardingScreen({super.key});
+
+  @override
+  ConsumerState<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _urlController = TextEditingController();
+  final _tokenController = TextEditingController();
+  bool _connecting = false;
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _tokenController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _connect() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    setState(() => _connecting = true);
+    final messenger = ScaffoldMessenger.of(context);
+    final baseUrl = KodusApiClient.normalizeBaseUrl(_urlController.text);
+    final token = _tokenController.text.trim();
+
+    try {
+      // Comprueba que la instancia responde antes de guardar nada.
+      final client = KodusApiClient(baseUrl: baseUrl, token: token);
+      final status = await client.ping();
+      if (status >= 500) {
+        messenger.showSnackBar(
+          SnackBar(content: Text('La instancia respondió con error $status')),
+        );
+        return;
+      }
+      await ref
+          .read(sessionProvider.notifier)
+          .signIn(baseUrl: baseUrl, token: token);
+      if (mounted) context.go('/');
+    } catch (_) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text(
+            'No se pudo conectar. Revisa la URL, el token y tu conexión.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _connecting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Icon(
+                    Icons.merge_rounded,
+                    size: 64,
+                    color: theme.colorScheme.primary,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Conecta tu Kodus',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'App no oficial para instancias self-hosted de Kodus.\n'
+                    'Introduce la URL de tu instancia y un token de API.',
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 32),
+                  TextFormField(
+                    controller: _urlController,
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    autofillHints: const [AutofillHints.url],
+                    decoration: const InputDecoration(
+                      labelText: 'URL de la instancia',
+                      hintText: 'https://kodus.midominio.com',
+                      prefixIcon: Icon(Icons.dns_outlined),
+                    ),
+                    validator: (value) {
+                      final v = value?.trim() ?? '';
+                      if (v.isEmpty) {
+                        return 'Introduce la URL de tu instancia';
+                      }
+                      if (!Uri.tryParse(
+                        KodusApiClient.normalizeBaseUrl(v),
+                      )!.host.contains('.')) {
+                        return 'Introduce una URL válida (incluye https://)';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _tokenController,
+                    obscureText: true,
+                    autocorrect: false,
+                    decoration: const InputDecoration(
+                      labelText: 'Token de API',
+                      hintText: '••••••••••••••••',
+                      prefixIcon: Icon(Icons.key_outlined),
+                    ),
+                    validator: (value) =>
+                        (value?.trim().isEmpty ?? true)
+                            ? 'Introduce tu token de API'
+                            : null,
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    onPressed: _connecting ? null : _connect,
+                    child: _connecting
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Conectar'),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'El token se guarda cifrado en el dispositivo '
+                    '(Keystore / Keychain).',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

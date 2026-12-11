@@ -1,0 +1,88 @@
+import 'package:dio/dio.dart';
+
+import '../models/pull_request.dart';
+
+/// Cliente HTTP para la API de una instancia Kodus (self-hosted o Kodus Cloud).
+///
+/// Endpoints mapeados desde `apps/api` de kodustech/kodus-ai (NestJS):
+///  - `POST /auth/login` → sesión de usuario
+///  - `GET  /pull-requests/executions` → ejecuciones de review por PR
+///
+/// TODO(hito-1): afinar parámetros/paginación exactos contra una instancia
+/// real y añadir `POST /auth/refresh` para renovar el token.
+class KodusApiClient {
+  KodusApiClient({required String baseUrl, String? token, Dio? dio})
+    : _dio =
+        dio ??
+        Dio(
+          BaseOptions(
+            baseUrl: normalizeBaseUrl(baseUrl),
+            connectTimeout: const Duration(seconds: 15),
+            receiveTimeout: const Duration(seconds: 30),
+            headers: {'Accept': 'application/json'},
+            validateStatus: (status) => status != null && status < 500,
+          ),
+        ) {
+    if (token != null) setToken(token);
+  }
+
+  final Dio _dio;
+
+  /// Normaliza la URL introducida por el usuario: quita barra final y
+  /// rutas vacías.
+  static String normalizeBaseUrl(String url) {
+    var normalized = url.trim();
+    if (!normalized.startsWith(RegExp(r'https?://'))) {
+      normalized = 'https://$normalized';
+    }
+    while (normalized.endsWith('/')) {
+      normalized = normalized.substring(0, normalized.length - 1);
+    }
+    return normalized;
+  }
+
+  void setToken(String token) {
+    _dio.options.headers['Authorization'] = 'Bearer $token';
+  }
+
+  /// Comprueba que la instancia responde (cualquier HTTP < 500 vale).
+  ///
+  /// Devuelve el código de estado HTTP observado o lanza [DioException] si no
+  /// hay respuesta de red.
+  Future<int> ping() async {
+    final response = await _dio.get<void>('/');
+    return response.statusCode ?? 0;
+  }
+
+  /// `POST /auth/login` — devuelve el access token si las credenciales son
+  /// válidas, `null` si la instancia rechaza el login (4xx).
+  Future<String?> login({
+    required String email,
+    required String password,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/auth/login',
+      data: {'email': email, 'password': password},
+    );
+    if (response.statusCode != null && response.statusCode! < 300) {
+      final data = response.data;
+      return data?['accessToken']?.toString() ??
+          data?['access_token']?.toString() ??
+          data?['token']?.toString();
+    }
+    return null;
+  }
+
+  /// `GET /pull-requests/executions` — lista de PRs revisados por Kody.
+  Future<List<PullRequest>> fetchPullRequests({int limit = 50}) async {
+    final response = await _dio.get<List<dynamic>>(
+      '/pull-requests/executions',
+      queryParameters: {'limit': limit},
+    );
+    final data = response.data ?? const <dynamic>[];
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(PullRequest.fromJson)
+        .toList();
+  }
+}
