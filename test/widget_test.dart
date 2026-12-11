@@ -186,6 +186,20 @@ void main() {
       expect(page.totalPages, 5);
       expect(page.hasMore, isTrue);
     });
+
+    test('RulesLibraryPage también acepta el shape con wrapper y _rules', () {
+      final page = RulesLibraryPage.fromJson({
+        'data': {
+          '_rules': [
+            {'uuid': 'lib-2', 'title': 'B', 'rule': 'c'},
+          ],
+          'pagination': {'currentPage': 1, 'totalPages': 1, 'totalItems': 1},
+        },
+      });
+      expect(page.rules, hasLength(1));
+      expect(page.rules.first.id, 'lib-2');
+      expect(page.hasMore, isFalse);
+    });
   });
 
   group('ReviewSettings.fromJson (parseo tolerante)', () {

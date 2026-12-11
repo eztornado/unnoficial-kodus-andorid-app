@@ -148,21 +148,27 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
   }
 
   Future<void> _loadMore({bool reset = false}) async {
+    // Guard de concurrencia: dos "Cargar más" rápidos o un retry durante
+    // una carga duplicarían reglas (review Kody, PR #11). El reset siempre
+    // pasa para poder reintentar.
+    if (_loading && !reset) return;
     final api = ref.read(apiClientProvider);
     if (api == null) {
+      if (!mounted) return;
       setState(() {
         _loading = false;
         _error = 'Sin sesión configurada';
       });
       return;
     }
+    if (!mounted) return;
     setState(() {
-      _loading = true;
       if (reset) {
         _rules.clear();
         _page = 1;
-        _error = null;
       }
+      _error = null;
+      _loading = true;
     });
     try {
       final page = await api.fetchLibraryRules(page: _page);
@@ -170,12 +176,15 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
       setState(() {
         _rules.addAll(page.rules);
         _totalPages = page.totalPages;
-        _page = page.currentPage;
+        // _page NO se sobrescribe con la respuesta: el avance lo decide el
+        // handler (evita repetir/saltar páginas si la API numera distinto,
+        // review Kody, PR #11).
         _loading = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        if (!reset && _page > 1) _page -= 1; // permite reintentar la página.
         _error = e;
         _loading = false;
       });
@@ -220,6 +229,9 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
                   ? const CircularProgressIndicator()
                   : FilledButton.tonal(
                       onPressed: () {
+                        // Guard + incremento solo en el handler
+                        // (review Kody, PR #11).
+                        if (_loading || _page >= _totalPages) return;
                         setState(() => _page += 1);
                         _loadMore();
                       },

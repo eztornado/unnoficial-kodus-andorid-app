@@ -113,12 +113,19 @@ class RulesLibraryPage {
   factory RulesLibraryPage.fromJson(Map<String, dynamic> json) {
     int num(Object? v) =>
         v is int ? v : int.tryParse(v?.toString() ?? '') ?? 0;
-    // json YA es el payload (KodyRulesLibraryDataDto): el wrapper
-    // ApiResponseBaseDto (`data`) se desempaqueta en el cliente.
+    // Tolerante a dos shapes (review Kody, PR #11): el payload puede venir
+    // ya desempaquetado por el cliente (KodyRulesLibraryDataDto: `data` =
+    // lista + `pagination`) o con el wrapper ApiResponseBaseDto adicional;
+    // algunas instancias también exponen las reglas bajo `_rules`.
+    var payload = json;
+    if (payload['data'] is Map<String, dynamic>) {
+      payload = payload['data'] as Map<String, dynamic>;
+    }
+    final rawRules = payload['_rules'] ?? payload['data'];
     final pagination =
-        (json['pagination'] as Map<String, dynamic>?) ?? const {};
+        (payload['pagination'] as Map<String, dynamic>?) ?? const {};
     return RulesLibraryPage(
-      rules: (json['data'] as List<dynamic>? ?? const [])
+      rules: (rawRules as List<dynamic>? ?? const [])
           .whereType<Map<String, dynamic>>()
           .map(LibraryRule.fromJson)
           .toList(),
