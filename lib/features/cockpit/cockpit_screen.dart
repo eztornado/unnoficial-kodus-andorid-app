@@ -1,63 +1,186 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../core/models/usage_overview.dart';
 import '../../core/storage/session_controller.dart';
 
-/// Dashboard general. En el HITO 1 muestra el estado de conexión y un
-/// marcador para las métricas (`GET /cockpit/...` en hitos posteriores).
-class CockpitScreen extends ConsumerWidget {
+/// Dashboard general: estado de conexión + resumen de consumo del periodo
+/// (`GET /usage/tokens/summary`, mismo contrato que la pantalla Uso).
+class CockpitScreen extends ConsumerStatefulWidget {
   const CockpitScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<CockpitScreen> createState() => _CockpitScreenState();
+}
+
+class _CockpitScreenState extends ConsumerState<CockpitScreen> {
+  late Future<UsageOverview?> _usage;
+
+  @override
+  void initState() {
+    super.initState();
+    _usage = _load();
+  }
+
+  Future<UsageOverview?> _load() async {
+    final api = ref.read(apiClientProvider);
+    if (api == null) return null;
+    final now = DateTime.now().toUtc();
+    final start = now.subtract(const Duration(days: 30));
+    String fmt(DateTime d) =>
+        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    return api.fetchUsageOverview(startDate: fmt(start), endDate: fmt(now));
+  }
+
+  void _reload() {
+    setState(() => _usage = _load());
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final session = ref.watch(sessionProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Cockpit')),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          Card(
-            child: ListTile(
-              leading: Icon(
-                Icons.check_circle_outline,
-                color: theme.colorScheme.primary,
+      body: RefreshIndicator(
+        onRefresh: () async => _reload(),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(16),
+          children: [
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  Icons.check_circle_outline,
+                  color: theme.colorScheme.primary,
+                ),
+                title: const Text('Instancia conectada'),
+                subtitle: Text(session.baseUrl ?? '—'),
               ),
-              title: const Text('Instancia conectada'),
-              subtitle: Text(session.baseUrl ?? '—'),
             ),
-          ),
-          const SizedBox(height: 16),
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Icon(
-                    Icons.insights_outlined,
-                    size: 48,
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Métricas próximamente',
-                    style: theme.textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Las métricas del cockpit (executions, summary, facets) '
-                    'llegan en el siguiente paso del HITO 1.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+            const SizedBox(height: 16),
+            Text(
+              'Últimos 30 días',
+              style: theme.textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            FutureBuilder<UsageOverview?>(
+              future: _usage,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Card(
+                    child: Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(child: CircularProgressIndicator()),
                     ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+                  );
+                }
+                final usage = snapshot.data;
+                if (snapshot.hasError || usage == null || usage.isEmpty) {
+                  return Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.insights_outlined,
+                            size: 40,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            snapshot.hasError
+                                ? 'No se pudieron cargar las métricas'
+                                : 'Sin actividad de review en el periodo',
+                            style: theme.textTheme.bodyMedium,
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+                return Column(
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MiniStat(
+                            label: 'Tokens',
+                            value: _fmtTokens(usage.totalTokens),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _MiniStat(
+                            label: 'Coste',
+                            value: '\$${usage.totalCost.toStringAsFixed(2)}',
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.query_stats_outlined),
+                        title: const Text('Ver detalle de consumo'),
+                        subtitle: const Text(
+                          'Serie diaria y desglose por modelo',
+                        ),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => context.go('/usage'),
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _fmtTokens(int tokens) {
+    if (tokens >= 1000000) return '${(tokens / 1000000).toStringAsFixed(1)}M';
+    if (tokens >= 1000) return '${(tokens / 1000).toStringAsFixed(1)}k';
+    return '$tokens';
+  }
+}
+
+class _MiniStat extends StatelessWidget {
+  const _MiniStat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              value,
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.bold,
               ),
             ),
-          ),
-        ],
+            Text(
+              label,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

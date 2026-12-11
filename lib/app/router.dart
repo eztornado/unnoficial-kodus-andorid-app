@@ -7,6 +7,7 @@ import '../features/onboarding/onboarding_screen.dart';
 import '../features/prs/pull_request_detail_screen.dart';
 import '../features/prs/pull_requests_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/usage/token_usage_screen.dart';
 import 'home_shell.dart';
 
 /// Rutas de la app.
@@ -53,6 +54,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/settings',
             builder: (context, state) => const SettingsScreen(),
+          ),
+          GoRoute(
+            path: '/usage',
+            builder: (context, state) => const TokenUsageScreen(),
           ),
         ],
       ),

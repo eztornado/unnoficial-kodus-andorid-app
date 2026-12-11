@@ -1,8 +1,12 @@
+import 'dart:convert';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
+import 'package:kodus_mobile/core/api/jwt.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
+import 'package:kodus_mobile/core/models/usage_overview.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
 import 'package:kodus_mobile/core/storage/session_controller.dart';
 import 'package:kodus_mobile/features/prs/pull_request_detail_screen.dart';
@@ -52,6 +56,66 @@ void main() {
         () => client.fetchSuggestions(prNumber: 7),
         throwsArgumentError,
       );
+    });
+  });
+
+  group('JWT: extractOrganizationId', () {
+    String makeToken(Map<String, dynamic> payload) {
+      String b64(Map<String, dynamic> m) =>
+          base64Url.encode(utf8.encode(jsonEncode(m))).replaceAll('=', '');
+      return '${b64({'alg': 'HS256'})}.${b64(payload)}.firma';
+    }
+
+    test('extrae organization.uuid', () {
+      final token = makeToken({
+        'sub': 'user-1',
+        'organization': {'uuid': 'org-abc'},
+      });
+      expect(extractOrganizationId(token), 'org-abc');
+    });
+
+    test('extrae organizationId plano', () {
+      final token = makeToken({'sub': 'user-1', 'organizationId': 'org-xyz'});
+      expect(extractOrganizationId(token), 'org-xyz');
+    });
+
+    test('devuelve null con token malformado o sin organización', () {
+      expect(extractOrganizationId('no-es-un-jwt'), isNull);
+      expect(extractOrganizationId(makeToken({'sub': 'u'})), isNull);
+    });
+  });
+
+  group('UsageOverview.fromJson (parseo tolerante)', () {
+    test('mapea el shape de UsageOverviewReportContract', () {
+      final usage = UsageOverview.fromJson({
+        'totals': {'total': 150000},
+        'totalCost': {'total': 3.75},
+        'daily': [
+          {'date': '2026-12-10', 'total': 50000},
+          {'date': '2026-12-11', 'total': 100000},
+        ],
+        'byModel': [
+          {
+            'model': 'gpt-5',
+            'total': 150000,
+            'cost': {'total': 3.75},
+          },
+        ],
+      });
+
+      expect(usage.totalTokens, 150000);
+      expect(usage.totalCost, 3.75);
+      expect(usage.daily, hasLength(2));
+      expect(usage.daily.last.tokens, 100000);
+      expect(usage.byModel.single.model, 'gpt-5');
+      expect(usage.byModel.single.cost, 3.75);
+      expect(usage.isEmpty, isFalse);
+    });
+
+    test('payload vacío no lanza y queda vacío', () {
+      final usage = UsageOverview.fromJson({});
+      expect(usage.isEmpty, isTrue);
+      expect(usage.totalTokens, 0);
     });
   });
 

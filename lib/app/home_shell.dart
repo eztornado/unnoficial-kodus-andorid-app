@@ -18,6 +18,12 @@ class HomeShell extends StatelessWidget {
       label: 'PRs',
     ),
     (
+      path: '/usage',
+      icon: Icons.query_stats_outlined,
+      selectedIcon: Icons.query_stats,
+      label: 'Uso',
+    ),
+    (
       path: '/settings',
       icon: Icons.settings_outlined,
       selectedIcon: Icons.settings,
