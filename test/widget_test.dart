@@ -1,10 +1,65 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
 import 'package:kodus_mobile/core/storage/session_controller.dart';
 
 void main() {
+  group('KodusApiClient.normalizeBaseUrl', () {
+    test('antepone https:// si falta el esquema y quita la barra final', () {
+      expect(
+        KodusApiClient.normalizeBaseUrl(' kodus.midominio.com '),
+        'https://kodus.midominio.com',
+      );
+      expect(
+        KodusApiClient.normalizeBaseUrl('https://kodus.midominio.com/'),
+        'https://kodus.midominio.com',
+      );
+    });
+
+    test('acepta https://', () {
+      expect(
+        KodusApiClient.normalizeBaseUrl('https://kodus.midominio.com'),
+        'https://kodus.midominio.com',
+      );
+    });
+
+    test('rechaza http:// en hosts públicos (token en claro)', () {
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://kodus.midominio.com'),
+        throwsArgumentError,
+      );
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('ftp://kodus.midominio.com'),
+        throwsArgumentError,
+      );
+    });
+
+    test('permite http:// solo en localhost o red privada (LAN self-hosted)', () {
+      expect(
+        KodusApiClient.normalizeBaseUrl('http://localhost:3000'),
+        'http://localhost:3000',
+      );
+      expect(
+        KodusApiClient.normalizeBaseUrl('http://192.168.1.50'),
+        'http://192.168.1.50',
+      );
+      expect(
+        KodusApiClient.normalizeBaseUrl('http://10.0.0.7'),
+        'http://10.0.0.7',
+      );
+      expect(
+        KodusApiClient.normalizeBaseUrl('http://172.16.4.4'),
+        'http://172.16.4.4',
+      );
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://172.33.1.1'),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('PullRequest.fromJson (parseo tolerante)', () {
     test('mapea campos estándar', () {
       final pr = PullRequest.fromJson({
