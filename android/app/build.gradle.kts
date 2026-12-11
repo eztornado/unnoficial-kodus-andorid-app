@@ -15,6 +15,16 @@ val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    // Valida claves antes de castear: un key.properties incompleto debe
+    // fallar con mensaje claro, no con un ClassCastException opaco
+    // (review Kody, PR #15).
+    val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val missing = requiredKeys.filter { keystoreProperties[it] == null }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "key.properties incompleto: faltan las claves ${missing.joinToString(", ")}",
+        )
+    }
 }
 
 android {

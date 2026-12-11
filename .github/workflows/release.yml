@@ -17,6 +17,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Valida formato del tag
+        run: |
+          # Evita inyección/nombres raros en nombres de fichero y releases.
+          if [[ ! "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::El tag debe tener formato vX.Y.Z (ej. v0.1.0), recibido: ${{ github.ref_name }}"
+            exit 1
+          fi
+
       - name: Prepara firma de release (opcional)
         env:
           KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -56,9 +64,13 @@ jobs:
       - run: flutter build apk --release
 
       - name: Renombra el APK con el tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
+          # El tag se pasa por env (no interpolación ${{ }}) para evitar
+          # inyección de comandos en el script (review Kody, PR #15).
           cp build/app/outputs/flutter-apk/app-release.apk \
-             kodus-mobile-${{ github.ref_name }}.apk
+             "kodus-mobile-${TAG_NAME}.apk"
 
       - name: Sube el APK como artefacto
         uses: actions/upload-artifact@v4
