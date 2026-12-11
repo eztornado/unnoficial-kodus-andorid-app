@@ -11,7 +11,9 @@ class ReviewSettings {
   /// Umbral mínimo de severidad para comentar (ej. 'medium').
   final String? threshold;
 
-  bool get isEmpty => (mode == null || mode!.isEmpty);
+  bool get isEmpty =>
+      (mode == null || mode!.isEmpty) &&
+      (threshold == null || threshold!.isEmpty);
 
   factory ReviewSettings.fromJson(Map<String, dynamic> json) {
     String? str(Object? v) =>

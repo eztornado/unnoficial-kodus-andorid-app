@@ -247,17 +247,16 @@ class KodusApiClient {
   /// `GET /organization-parameters/find-by-key?key=…` — parámetro de
   /// organización genérico, tolerante al wrapper `data`. Devuelve `null`
   /// si no existe (404).
+  ///
+  /// Nota: con `validateStatus` admitiendo <500, un 404 NO lanza
+  /// DioException — llega como respuesta y debe chequearse por statusCode
+  /// antes de `_requireOk` (review Kody, PR #10).
   Future<Map<String, dynamic>?> fetchOrganizationParam(String key) async {
-    Response<Map<String, dynamic>> response;
-    try {
-      response = await _dio.get<Map<String, dynamic>>(
-        '/organization-parameters/find-by-key',
-        queryParameters: {'key': key},
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) return null;
-      rethrow;
-    }
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/organization-parameters/find-by-key',
+      queryParameters: {'key': key},
+    );
+    if (response.statusCode == 404) return null;
     _requireOk(response);
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
