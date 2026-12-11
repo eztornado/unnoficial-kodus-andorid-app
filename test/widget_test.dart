@@ -8,6 +8,15 @@ import 'package:kodus_mobile/notifications/notification_service.dart';
 import 'package:kodus_mobile/notifications/pr_changes.dart';
 
 void main() {
+  /// Helper para construir PRs mínimos en los tests de snapshot/diff.
+  PullRequest pr({required String id, required String state}) => PullRequest(
+        id: id,
+        title: 'PR $id',
+        repository: 'kodus-ai',
+        state: state,
+        number: int.tryParse(id),
+      );
+
   group('KodusApiClient.normalizeBaseUrl', () {
     test('antepone https:// si falta el esquema y quita la barra final', () {
       expect(
@@ -125,88 +134,59 @@ void main() {
     });
   });
 
-  group('mergeSnapshots (paginación)', () {
-    test('los PRs actuales prevalecen y se conservan los ausentes', () {
+  group('mergeSnapshots (paginación y expulsión diferida)', () {
+    test('los PRs actuales prevalecen y los ausentes se conservan 1 ciclo', () {
       final previous = [
-        PullRequest(
-          id: '1',
-          title: 'PR uno',
-          repository: 'kodus-ai',
-          state: 'open',
-          number: 1,
-        ),
-        PullRequest(
-          id: '3',
-          title: 'PR tres (página 2)',
-          repository: 'kodus-ai',
-          state: 'open',
-          number: 3,
-        ),
+        pr(id: '1', state: 'open'),
+        pr(id: '3', state: 'open'),
       ];
-      final current = [
-        PullRequest(
-          id: '1',
-          title: 'PR uno',
-          repository: 'kodus-ai',
-          state: 'merged',
-          number: 1,
-        ),
-        PullRequest(
-          id: '2',
-          title: 'PR dos',
-          repository: 'otro-repo',
-          state: 'open',
-          number: 2,
-        ),
-      ];
+      final current = [pr(id: '1', state: 'merged'), pr(id: '2', state: 'open')];
 
       final merged = mergeSnapshots(previous, current);
-      expect(merged, hasLength(3));
-      expect(merged.singleWhere((p) => p.id == '1').state, 'merged');
-      expect(merged.singleWhere((p) => p.id == '3').state, 'open');
-      expect(merged.singleWhere((p) => p.id == '2').repository, 'otro-repo');
+      expect(merged.prs, hasLength(3));
+      expect(merged.prs.singleWhere((p) => p.id == '1').state, 'merged');
+      expect(merged.prs.singleWhere((p) => p.id == '3').state, 'open');
+      expect(merged.missCounts, {'3': 1});
     });
 
-    test('descarta los PRs ausentes en estado terminal (closed/merged)', () {
-      final previous = [
-        PullRequest(
-          id: '1',
-          title: 'PR mergeado ausente',
-          repository: 'kodus-ai',
-          state: 'merged',
-          number: 1,
-        ),
-        PullRequest(
-          id: '2',
-          title: 'PR cerrado ausente',
-          repository: 'kodus-ai',
-          state: 'closed',
-          number: 2,
-        ),
-        PullRequest(
-          id: '3',
-          title: 'PR abierto ausente',
-          repository: 'kodus-ai',
-          state: 'open',
-          number: 3,
-        ),
-      ];
-      final current = [
-        PullRequest(
-          id: '4',
-          title: 'PR nuevo',
-          repository: 'otro-repo',
-          state: 'open',
-          number: 4,
-        ),
-      ];
+    test('expulsa un PR ausente tras N sondeos consecutivos', () {
+      final previous = [pr(id: '3', state: 'open')];
+      final current = [pr(id: '4', state: 'open')];
+
+      // Ya lleva 2 ausencias (kEvictionMisses - 1): al 3º se expulsa.
+      final merged = mergeSnapshots(previous, current, missCounts: {
+        '3': kEvictionMisses - 1,
+      });
+      expect(merged.prs.map((p) => p.id), ['4']);
+      expect(merged.missCounts, isEmpty);
+    });
+
+    test('un PR que reaparece resetea su contador de ausencias', () {
+      final previous = [pr(id: '3', state: 'open')];
+      final current = [pr(id: '3', state: 'open')];
+
+      final merged = mergeSnapshots(previous, current, missCounts: {'3': 2});
+      expect(merged.prs.map((p) => p.id), ['3']);
+      expect(merged.missCounts, isEmpty);
+    });
+
+    test('un PR terminale ausente se conserva hasta agotar ausencias', () {
+      // Reabierto tras closed dentro del periodo: debe seguir en snapshot
+      // para notificar cambio de estado y no "nuevo PR".
+      final previous = [pr(id: '9', state: 'closed')];
+      final current = [pr(id: '4', state: 'open')];
 
       final merged = mergeSnapshots(previous, current);
-      // El PR abierto ausente se conserva; los terminales se descartan.
-      expect(merged, hasLength(2));
-      expect(merged.map((p) => p.id), containsAll(['3', '4']));
-      expect(merged.map((p) => p.id), isNot(contains('1')));
-      expect(merged.map((p) => p.id), isNot(contains('2')));
+      expect(merged.prs.map((p) => p.id), containsAll(['9', '4']));
+      expect(merged.missCounts, {'9': 1});
+
+      // Y al reingresar como open, detecta stateChanged (no newPR):
+      final reopened = [pr(id: '9', state: 'open')];
+      final changes = detectChanges(
+        reopened,
+        statesMap(merged.prs),
+      );
+      expect(changes.single.type, PRChangeType.stateChanged);
     });
   });
 

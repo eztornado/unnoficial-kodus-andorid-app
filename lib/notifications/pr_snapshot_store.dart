@@ -13,6 +13,7 @@ class PRSnapshotStore {
   final SharedPreferences _prefs;
 
   static const _kSnapshot = 'kodus.prSnapshot';
+  static const _kMissCounts = 'kodus.prMissCounts';
 
   /// Límite de entradas para acotar el tamaño del JSON persistido.
   static const _maxEntries = 200;
@@ -43,6 +44,26 @@ class PRSnapshotStore {
     for (final pr in await loadAll())
       if (pr.repository.isNotEmpty) pr.repository,
   };
+
+  /// Contador de sondeos consecutivos sin aparecer por PR (expulsión
+  /// diferida de [mergeSnapshots]).
+  Future<Map<String, int>> loadMissCounts() async {
+    final raw = _prefs.getString(_kMissCounts);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return {};
+      return decoded.map(
+        (k, v) => MapEntry(k, int.tryParse(v.toString()) ?? 0),
+      );
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveMissCounts(Map<String, int> counts) async {
+    await _prefs.setString(_kMissCounts, jsonEncode(counts));
+  }
 
   Future<void> save(List<PullRequest> prs) async {
     // Mantén solo los _maxEntries más recientes según updatedAt.

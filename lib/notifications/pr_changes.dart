@@ -65,26 +65,43 @@ Map<String, String> statesMap(List<PullRequest> prs) => {
   for (final pr in prs) pr.id: pr.state,
 };
 
-/// Estados finales: un PR con uno de ellos que deja de aparecer en la
-/// respuesta deja de vigilarse (review Kody, PR #4).
+/// Estados finales (informativo; la expulsión es por ausencias, ver
+/// [mergeSnapshots]).
 const Set<String> kTerminalStates = {'closed', 'merged'};
+
+/// Sondeos consecutivos sin aparecer tras los cuales un PR ausente se
+/// expulsa del snapshot (review Kody, PR #4).
+const int kEvictionMisses = 3;
+
+/// Resultado de [mergeSnapshots]: snapshot fusionado y contadores de
+/// ausencias actualizados.
+typedef SnapshotMerge = ({List<PullRequest> prs, Map<String, int> missCounts});
 
 /// Fusiona el snapshot anterior con la página actual de resultados.
 ///
-/// La lista actual prevalece por id; los PRs que no vengan en la página
-/// (paginación) se conservan con su último estado conocido **salvo que
-/// estén en estado terminal** (closed/merged), que se descartan para no
-/// acumular entradas muertas que desplacen PRs reales del límite de 200.
-List<PullRequest> mergeSnapshots(
+/// La lista actual prevalece por id. Un PR anterior que no aparece en la
+/// página actual se conserva y su contador de ausencias se incrementa; se
+/// expulsa solo tras [maxMisses] sondeos consecutivos ausentes. Así se
+/// acota el tamaño del snapshot (review 1) sin generar notificaciones
+/// espurias de "nuevo PR" cuando el servidor lo reingresa (PR reabierto o
+/// salto de página, review 2).
+SnapshotMerge mergeSnapshots(
   List<PullRequest> previous,
-  List<PullRequest> current,
-) {
+  List<PullRequest> current, {
+  Map<String, int> missCounts = const {},
+  int maxMisses = kEvictionMisses,
+}) {
   final byId = {for (final pr in current) pr.id: pr};
+  final misses = <String, int>{};
+
   for (final pr in previous) {
-    final isTerminal = kTerminalStates.contains(pr.state.toLowerCase());
-    if (!byId.containsKey(pr.id) && !isTerminal) {
+    if (byId.containsKey(pr.id)) continue; // presente: contador a cero.
+    final count = (missCounts[pr.id] ?? 0) + 1;
+    if (count < maxMisses) {
       byId[pr.id] = pr;
+      misses[pr.id] = count;
     }
+    // count >= maxMisses: expulsado (y sin contador).
   }
-  return byId.values.toList();
+  return (prs: byId.values.toList(), missCounts: misses);
 }

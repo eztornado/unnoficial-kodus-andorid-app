@@ -52,6 +52,8 @@ Future<bool> pollAndNotify() async {
 
     final store = PRSnapshotStore(prefs);
     final previous = await store.loadAll();
+    final missCounts = await store.loadMissCounts();
+    final merged = mergeSnapshots(previous, prs, missCounts: missCounts);
     final changes = detectChanges(
       prs,
       statesMap(previous),
@@ -65,9 +67,8 @@ Future<bool> pollAndNotify() async {
       await NotificationService.instance.notifyChanges(changes);
     }
 
-    // Fusiona con el snapshot anterior para no perder PRs fuera de la
-    // página actual (paginación) y acota el tamaño.
-    await store.save(mergeSnapshots(previous, prs));
+    await store.save(merged.prs);
+    await store.saveMissCounts(merged.missCounts);
     return true;
   } catch (_) {
     return false;
