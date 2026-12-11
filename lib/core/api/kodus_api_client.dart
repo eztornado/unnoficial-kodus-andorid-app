@@ -6,6 +6,7 @@ import '../models/kody_rule.dart';
 import '../models/organization.dart';
 import '../models/pull_request.dart';
 import '../models/review_settings.dart';
+import '../models/security_scan.dart';
 import '../models/suggestion.dart';
 import '../models/usage_overview.dart';
 
@@ -345,6 +346,30 @@ class KodusApiClient {
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return RulesLibraryPage.fromJson(payload);
+  }
+
+  /// `GET /security-scans?limit=…` — últimos escaneos profundos de los
+  /// repositorios visibles (SecurityScanRecord[], tolerante al wrapper
+  /// `data`).
+  Future<List<SecurityScan>> fetchSecurityScans({int limit = 50}) async {
+    final response = await _dio.get<dynamic>(
+      '/security-scans',
+      queryParameters: {'limit': '$limit'},
+    );
+    _requireOk(response);
+    final body = response.data;
+    final List<dynamic> list;
+    if (body is List<dynamic>) {
+      list = body;
+    } else if (body is Map<String, dynamic>) {
+      list = (body['data'] as List<dynamic>? ?? const []);
+    } else {
+      list = const [];
+    }
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(SecurityScan.fromJson)
+        .toList();
   }
 
   /// `GET /team/` — equipos de la organización autenticada

@@ -9,6 +9,7 @@ import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/kody_rule.dart';
 import 'package:kodus_mobile/core/models/organization.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
+import 'package:kodus_mobile/core/models/security_scan.dart';
 import 'package:kodus_mobile/core/models/review_settings.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
 import 'package:kodus_mobile/core/models/usage_overview.dart';
@@ -131,6 +132,44 @@ void main() {
       expect(ByokTestResult.fromJson({'ok': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'valid': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'success': false}).ok, isFalse);
+    });
+  });
+
+  group('SecurityScan.fromJson (parseo tolerante)', () {
+    test('mapea el shape de SecurityScanRecord', () {
+      final scan = SecurityScan.fromJson({
+        'uuid': 'scan-1',
+        'repository': {'fullName': 'org/kodus-ai'},
+        'status': 'completed',
+        'mode': 'incremental',
+        'modelName': 'openai:gpt-5',
+        'units': [{}, {}, {}],
+        'progress': [
+          {'state': 'done'},
+          {'state': 'done'},
+          {'state': 'pending'},
+        ],
+        'outcome': {'created': 4, 'stillOpen': 2},
+        'spend': {'usd': 1.25},
+        'finishedAt': '2026-12-11T03:00:00.000Z',
+      });
+
+      expect(scan.id, 'scan-1');
+      expect(scan.repository, 'org/kodus-ai');
+      expect(scan.statusLabel, 'COMPLETADO');
+      expect(scan.unitsTotal, 3);
+      expect(scan.unitsDone, 2);
+      expect(scan.progressFraction, closeTo(2 / 3, 0.001));
+      expect(scan.findingsCreated, 4);
+      expect(scan.findingsStillOpen, 2);
+      expect(scan.spendUsd, 1.25);
+    });
+
+    test('payload vacío no lanza y queda sin progreso', () {
+      final scan = SecurityScan.fromJson({});
+      expect(scan.repository, 'repositorio');
+      expect(scan.unitsTotal, 0);
+      expect(scan.progressFraction, isNull);
     });
   });
 

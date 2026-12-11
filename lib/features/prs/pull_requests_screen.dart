@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/models/pull_request.dart';
 import '../../core/storage/session_controller.dart';
+import '../deepscan/deep_scan_screen.dart';
 import '../issues/issues_screen.dart';
 import 'pull_request_detail_screen.dart';
 import 'pull_requests_controller.dart';
@@ -33,14 +34,15 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Calidad'),
           bottom: const TabBar(
             tabs: [
-              Tab(text: 'Pull Requests'),
+              Tab(text: 'PRs'),
               Tab(text: 'Issues'),
+              Tab(text: 'Deep Scan'),
             ],
           ),
         ),
@@ -48,6 +50,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
           children: [
             _PullRequestsView(onReload: _reload),
             const IssuesScreen(),
+            const DeepScanScreen(),
           ],
         ),
       ),
