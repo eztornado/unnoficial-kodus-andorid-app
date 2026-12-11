@@ -58,14 +58,25 @@ class KodusApiClient {
     return normalized;
   }
 
-  /// `true` para localhost, 127.0.0.1 o rangos privados (LAN self-hosted).
+  /// `true` para localhost o rangos privados (LAN self-hosted).
+  ///
+  /// Solo acepta **literales IPv4** (localhost es la excepción por nombre):
+  /// un hostname como `10.evil.com` empieza por el prefijo de un rango
+  /// privado pero es un host público y debe exigir https (review Kody,
+  /// PR #3 — evitar filtrar el Bearer token en claro).
   static bool _isPrivateOrLocal(String host) {
     final h = host.toLowerCase();
-    return h == 'localhost' ||
-        h == '127.0.0.1' ||
-        h.startsWith('10.') ||
-        h.startsWith('192.168.') ||
-        RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(h);
+    if (h == 'localhost') return true;
+    final match = RegExp(r'^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$')
+        .firstMatch(h);
+    if (match == null) return false; // hostname, no IPv4 literal
+    final octets = [1, 2, 3, 4].map((g) => int.parse(match.group(g)!)).toList();
+    if (octets.any((o) => o > 255)) return false; // no es IPv4 válida
+    final a = octets[0], b = octets[1];
+    return a == 10 || // 10.0.0.0/8
+        a == 127 || // loopback
+        (a == 192 && b == 168) || // 192.168.0.0/16
+        (a == 172 && b >= 16 && b <= 31); // 172.16.0.0/12
   }
 
   void setToken(String token) {
