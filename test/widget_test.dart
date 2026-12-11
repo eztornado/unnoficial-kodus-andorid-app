@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/api/jwt.dart';
+import 'package:kodus_mobile/core/models/byok.dart';
 import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
@@ -83,6 +84,50 @@ void main() {
     test('devuelve null con token malformado o sin organización', () {
       expect(extractOrganizationId('no-es-un-jwt'), isNull);
       expect(extractOrganizationId(makeToken({'sub': 'u'})), isNull);
+    });
+  });
+
+  group('BYOK: parseo de modelos', () {
+    test('ByokProvider mapea flags y tolera ausencias', () {
+      final p = ByokProvider.fromJson({
+        'id': 'openai',
+        'name': 'OpenAI',
+        'requiresApiKey': 'true',
+        'acceptsBaseUrl': false,
+      });
+      expect(p.id, 'openai');
+      expect(p.name, 'OpenAI');
+      expect(p.requiresApiKey, isTrue);
+      expect(p.requiresBaseUrl, isFalse);
+    });
+
+    test('ByokConfig extrae credenciales y modelos', () {
+      final config = ByokConfig.fromJson({
+        'credentials': [
+          {'id': 'cred-1', 'provider': 'openai', 'managed': false},
+          {'id': 'cred-2', 'provider': 'kodus', 'managed': true},
+        ],
+        'models': [
+          {'id': 'm-1', 'credentialId': 'cred-1', 'model': 'gpt-5'},
+        ],
+      });
+
+      expect(config.credentials, hasLength(2));
+      expect(config.credentials.first.provider, 'openai');
+      expect(config.credentials.last.managed, isTrue);
+      expect(config.models.single.model, 'gpt-5');
+      expect(config.isEmpty, isFalse);
+    });
+
+    test('ByokConfig vacío no lanza', () {
+      expect(ByokConfig.fromJson({}).isEmpty, isTrue);
+    });
+
+    test('ByokTestResult interpreta success/ok/valid', () {
+      expect(ByokTestResult.fromJson({'success': true}).ok, isTrue);
+      expect(ByokTestResult.fromJson({'ok': true}).ok, isTrue);
+      expect(ByokTestResult.fromJson({'valid': true}).ok, isTrue);
+      expect(ByokTestResult.fromJson({'success': false}).ok, isFalse);
     });
   });
 

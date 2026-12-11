@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/issue.dart';
+import '../models/byok.dart';
 import '../models/pull_request.dart';
 import '../models/suggestion.dart';
 import '../models/usage_overview.dart';
@@ -240,5 +241,57 @@ class KodusApiClient {
         .whereType<Map<String, dynamic>>()
         .map(Issue.fromJson)
         .toList();
+  }
+
+  /// `GET /organization-parameters/find-by-key?key=byok_config` — config
+  /// BYOK de la organización (credenciales + modelos), tolerante al
+  /// wrapper `data`.
+  Future<ByokConfig?> fetchByokConfig() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/organization-parameters/find-by-key',
+      queryParameters: {'key': 'byok_config'},
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    final configValue =
+        (payload['configValue'] as Map<String, dynamic>?) ?? const {};
+    if (configValue.isEmpty) return null;
+    return ByokConfig.fromJson(configValue);
+  }
+
+  /// `GET /organization-parameters/list-providers` — proveedores soportados.
+  Future<List<ByokProvider>> fetchByokProviders() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/organization-parameters/list-providers',
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final providers = (body['providers'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(ByokProvider.fromJson)
+        .toList();
+    return providers;
+  }
+
+  /// `POST /organization-parameters/test-byok` — comprueba que una clave
+  /// funciona. [apiKey] no se persiste aquí: solo viaja al test.
+  Future<ByokTestResult> testByok({
+    required String provider,
+    required String apiKey,
+    String? baseURL,
+  }) async {
+    final response = await _dio.post<Map<String, dynamic>>(
+      '/organization-parameters/test-byok',
+      data: {
+        'provider': provider,
+        'apiKey': apiKey,
+        if (baseURL != null && baseURL.isNotEmpty) 'baseURL': baseURL,
+      },
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    return ByokTestResult.fromJson(payload);
   }
 }
