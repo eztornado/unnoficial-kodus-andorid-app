@@ -16,7 +16,7 @@ Kodus no dispone de aplicación nativa móvil. Este proyecto busca portar la exp
 
 | Hito | Descripción | Estado |
 |------|-------------|--------|
-| [HITO 1](https://github.com/eztornado/unnoficial-kodus-andorid-app/issues/1) | Conexión self-hosted, paridad con panel web y notificaciones nativas de PRs | 🚧 En desarrollo |
+| [HITO 1](https://github.com/eztornado/unnoficial-kodus-andorid-app/issues/1) | Conexión self-hosted, paridad con panel web y notificaciones nativas de PRs | ✅ **Completado** — [`v1.0.0`](https://github.com/eztornado/unnoficial-kodus-andorid-app/releases/tag/v1.0.0) |
 
 ## Estado actual
 
@@ -42,8 +42,7 @@ Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en
 
 ## CI
 
-- **CI** (
-  `.github/workflows/ci.yml`): en cada PR a `main` ejecuta `analyze` + `test` y compila un APK debug como artefacto.
+- **CI** (`.github/workflows/ci.yml`): en cada PR a `main` ejecuta `analyze` + `test` y compila un APK debug como artefacto.
 - **Release** (`.github/workflows/release.yml`): al hacer push de un tag `v*` compila el APK **release**, lo adjunta a un GitHub Release y lo sube como artefacto.
 
 ### Publicar una versión
@@ -53,7 +52,7 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-El workflow construye el APK release y lo publica en GitHub Releases como `kodus-mobile-<tag>.apk`.
+El workflow valida el formato del tag, firma (opcional), ejecuta analyze + test, compila el APK release y lo publica en GitHub Releases como `kodus-mobile-<tag>.apk`.
 
 ### Firma de release (opcional)
 
