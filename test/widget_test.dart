@@ -135,58 +135,49 @@ void main() {
   });
 
   group('mergeSnapshots (paginación y expulsión diferida)', () {
-    test('los PRs actuales prevalecen y los ausentes se conservan 1 ciclo', () {
-      final previous = [
-        pr(id: '1', state: 'open'),
-        pr(id: '3', state: 'open'),
-      ];
+    test('los PRs actuales prevalecen; activos ausentes sin contador', () {
+      final previous = [pr(id: '1', state: 'open'), pr(id: '3', state: 'open')];
       final current = [pr(id: '1', state: 'merged'), pr(id: '2', state: 'open')];
 
       final merged = mergeSnapshots(previous, current);
       expect(merged.prs, hasLength(3));
       expect(merged.prs.singleWhere((p) => p.id == '1').state, 'merged');
       expect(merged.prs.singleWhere((p) => p.id == '3').state, 'open');
-      expect(merged.missCounts, {'3': 1});
-    });
-
-    test('expulsa un PR ausente tras N sondeos consecutivos', () {
-      final previous = [pr(id: '3', state: 'open')];
-      final current = [pr(id: '4', state: 'open')];
-
-      // Ya lleva 2 ausencias (kEvictionMisses - 1): al 3º se expulsa.
-      final merged = mergeSnapshots(previous, current, missCounts: {
-        '3': kEvictionMisses - 1,
-      });
-      expect(merged.prs.map((p) => p.id), ['4']);
+      // PR activo ausente: conservado SIN contador (lo acota el límite 200).
       expect(merged.missCounts, isEmpty);
     });
 
-    test('un PR que reaparece resetea su contador de ausencias', () {
-      final previous = [pr(id: '3', state: 'open')];
-      final current = [pr(id: '3', state: 'open')];
+    test('un PR terminal ausente se retiene y luego se expulsa', () {
+      final terminalAbsent = [pr(id: '9', state: 'closed')];
+      final other = [pr(id: '4', state: 'open')];
 
-      final merged = mergeSnapshots(previous, current, missCounts: {'3': 2});
-      expect(merged.prs.map((p) => p.id), ['3']);
-      expect(merged.missCounts, isEmpty);
-    });
+      // Primer sondeo ausente: retenido con contador 1.
+      final first = mergeSnapshots(terminalAbsent, other);
+      expect(first.prs.map((p) => p.id), containsAll(['9', '4']));
+      expect(first.missCounts, {'9': 1});
 
-    test('un PR terminale ausente se conserva hasta agotar ausencias', () {
-      // Reabierto tras closed dentro del periodo: debe seguir en snapshot
-      // para notificar cambio de estado y no "nuevo PR".
-      final previous = [pr(id: '9', state: 'closed')];
-      final current = [pr(id: '4', state: 'open')];
-
-      final merged = mergeSnapshots(previous, current);
-      expect(merged.prs.map((p) => p.id), containsAll(['9', '4']));
-      expect(merged.missCounts, {'9': 1});
-
-      // Y al reingresar como open, detecta stateChanged (no newPR):
+      // Y al reingresar como open dentro del periodo: stateChanged, no newPR.
       final reopened = [pr(id: '9', state: 'open')];
-      final changes = detectChanges(
-        reopened,
-        statesMap(merged.prs),
-      );
+      final changes = detectChanges(reopened, statesMap(first.prs));
       expect(changes.single.type, PRChangeType.stateChanged);
+
+      // Tras kEvictionMisses ausencias: expulsado.
+      final evicted = mergeSnapshots(
+        terminalAbsent,
+        other,
+        missCounts: {'9': kEvictionMisses - 1},
+      );
+      expect(evicted.prs.map((p) => p.id), ['4']);
+      expect(evicted.missCounts, isEmpty);
+    });
+
+    test('un PR terminal presente resetea su contador de ausencias', () {
+      final previous = [pr(id: '9', state: 'closed')];
+      final current = [pr(id: '9', state: 'merged')];
+
+      final merged = mergeSnapshots(previous, current, missCounts: {'9': 2});
+      expect(merged.prs.map((p) => p.id), ['9']);
+      expect(merged.missCounts, isEmpty);
     });
   });
 

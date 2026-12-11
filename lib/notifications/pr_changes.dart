@@ -79,12 +79,15 @@ typedef SnapshotMerge = ({List<PullRequest> prs, Map<String, int> missCounts});
 
 /// Fusiona el snapshot anterior con la página actual de resultados.
 ///
-/// La lista actual prevalece por id. Un PR anterior que no aparece en la
-/// página actual se conserva y su contador de ausencias se incrementa; se
-/// expulsa solo tras [maxMisses] sondeos consecutivos ausentes. Así se
-/// acota el tamaño del snapshot (review 1) sin generar notificaciones
-/// espurias de "nuevo PR" cuando el servidor lo reingresa (PR reabierto o
-/// salto de página, review 2).
+/// - La lista actual prevalece por id y resetea cualquier contador.
+/// - Un PR **no terminal** ausente (probablemente en otra página) se
+///   conserva sin contador: el límite de 200 entradas ordenado por
+///   `updatedAt` acota su permanencia de forma natural.
+/// - Un PR **terminal** (closed/merged) ausente se retiene durante
+///   [maxMisses] sondeos consecutivos y luego se expulsa. Así un PR
+///   reabierto pronto genera cambio de estado (no falso "nuevo PR"),
+///   mientras que los muertos no se acumulan indefinidamente
+///   (reviews de Kody, PR #4).
 SnapshotMerge mergeSnapshots(
   List<PullRequest> previous,
   List<PullRequest> current, {
@@ -96,6 +99,11 @@ SnapshotMerge mergeSnapshots(
 
   for (final pr in previous) {
     if (byId.containsKey(pr.id)) continue; // presente: contador a cero.
+    final isTerminal = kTerminalStates.contains(pr.state.toLowerCase());
+    if (!isTerminal) {
+      byId[pr.id] = pr;
+      continue;
+    }
     final count = (missCounts[pr.id] ?? 0) + 1;
     if (count < maxMisses) {
       byId[pr.id] = pr;

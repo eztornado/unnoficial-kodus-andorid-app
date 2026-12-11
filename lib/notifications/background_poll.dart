@@ -67,8 +67,7 @@ Future<bool> pollAndNotify() async {
       await NotificationService.instance.notifyChanges(changes);
     }
 
-    await store.save(merged.prs);
-    await store.saveMissCounts(merged.missCounts);
+    await store.saveAll(prs: merged.prs, missCounts: merged.missCounts);
     return true;
   } catch (_) {
     return false;

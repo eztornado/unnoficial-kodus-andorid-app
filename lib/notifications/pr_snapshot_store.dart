@@ -65,6 +65,31 @@ class PRSnapshotStore {
     await _prefs.setString(_kMissCounts, jsonEncode(counts));
   }
 
+  /// Guarda el snapshot truncado a [_maxEntries] (por `updatedAt`) y los
+  /// contadores de ausencias, podando los contadores de PRs que quedaron
+  /// fuera del snapshot para que no filten ni evicten al reingresar
+  /// (review Kody, PR #4).
+  Future<void> saveAll({
+    required List<PullRequest> prs,
+    required Map<String, int> missCounts,
+  }) async {
+    final sorted = [...prs]..sort(
+      (a, b) => (b.updatedAt ?? DateTime(1970)).compareTo(
+        a.updatedAt ?? DateTime(1970),
+      ),
+    );
+    final kept = sorted.take(_maxEntries).toList();
+    final keptIds = kept.map((pr) => pr.id).toSet();
+    await _prefs.setString(_kSnapshot, jsonEncode(kept.map((pr) => pr.toJson()).toList()));
+    await _prefs.setString(
+      _kMissCounts,
+      jsonEncode({
+        for (final entry in missCounts.entries)
+          if (keptIds.contains(entry.key)) entry.key: entry.value,
+      }),
+    );
+  }
+
   Future<void> save(List<PullRequest> prs) async {
     // Mantén solo los _maxEntries más recientes según updatedAt.
     final sorted = [...prs]..sort(
