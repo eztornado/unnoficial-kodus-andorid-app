@@ -166,6 +166,48 @@ void main() {
       expect(merged.singleWhere((p) => p.id == '3').state, 'open');
       expect(merged.singleWhere((p) => p.id == '2').repository, 'otro-repo');
     });
+
+    test('descarta los PRs ausentes en estado terminal (closed/merged)', () {
+      final previous = [
+        PullRequest(
+          id: '1',
+          title: 'PR mergeado ausente',
+          repository: 'kodus-ai',
+          state: 'merged',
+          number: 1,
+        ),
+        PullRequest(
+          id: '2',
+          title: 'PR cerrado ausente',
+          repository: 'kodus-ai',
+          state: 'closed',
+          number: 2,
+        ),
+        PullRequest(
+          id: '3',
+          title: 'PR abierto ausente',
+          repository: 'kodus-ai',
+          state: 'open',
+          number: 3,
+        ),
+      ];
+      final current = [
+        PullRequest(
+          id: '4',
+          title: 'PR nuevo',
+          repository: 'otro-repo',
+          state: 'open',
+          number: 4,
+        ),
+      ];
+
+      final merged = mergeSnapshots(previous, current);
+      // El PR abierto ausente se conserva; los terminales se descartan.
+      expect(merged, hasLength(2));
+      expect(merged.map((p) => p.id), containsAll(['3', '4']));
+      expect(merged.map((p) => p.id), isNot(contains('1')));
+      expect(merged.map((p) => p.id), isNot(contains('2')));
+    });
   });
 
   group('notificationIdFor (ids estables)', () {

@@ -65,18 +65,26 @@ Map<String, String> statesMap(List<PullRequest> prs) => {
   for (final pr in prs) pr.id: pr.state,
 };
 
+/// Estados finales: un PR con uno de ellos que deja de aparecer en la
+/// respuesta deja de vigilarse (review Kody, PR #4).
+const Set<String> kTerminalStates = {'closed', 'merged'};
+
 /// Fusiona el snapshot anterior con la página actual de resultados.
 ///
 /// La lista actual prevalece por id; los PRs que no vengan en la página
-/// (paginación) se conservan con su último estado conocido para no
-/// renotificarlos como nuevos cuando reaparezcan (review Kody, PR #4).
+/// (paginación) se conservan con su último estado conocido **salvo que
+/// estén en estado terminal** (closed/merged), que se descartan para no
+/// acumular entradas muertas que desplacen PRs reales del límite de 200.
 List<PullRequest> mergeSnapshots(
   List<PullRequest> previous,
   List<PullRequest> current,
 ) {
-  final byId = {for (final pr in previous) pr.id: pr};
-  for (final pr in current) {
-    byId[pr.id] = pr;
+  final byId = {for (final pr in current) pr.id: pr};
+  for (final pr in previous) {
+    final isTerminal = kTerminalStates.contains(pr.state.toLowerCase());
+    if (!byId.containsKey(pr.id) && !isTerminal) {
+      byId[pr.id] = pr;
+    }
   }
   return byId.values.toList();
 }
