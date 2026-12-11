@@ -4,6 +4,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/api/jwt.dart';
+import 'package:kodus_mobile/core/models/issue.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
 import 'package:kodus_mobile/core/models/usage_overview.dart';
@@ -82,6 +83,39 @@ void main() {
     test('devuelve null con token malformado o sin organización', () {
       expect(extractOrganizationId('no-es-un-jwt'), isNull);
       expect(extractOrganizationId(makeToken({'sub': 'u'})), isNull);
+    });
+  });
+
+  group('Issue.fromJson (parseo tolerante)', () {
+    test('mapea el shape del DTO real', () {
+      final issue = Issue.fromJson({
+        'uuid': 'iss-1',
+        'title': 'SQL injection en endpoint',
+        'description': 'La consulta concatena entrada del usuario…',
+        'severity': 'critical',
+        'label': 'Security',
+        'status': 'open',
+        'filePath': 'src/db/users.ts',
+        'repository': {
+          'full_name': 'org/kodus-ai',
+          'name': 'kodus-ai',
+        },
+        'createdAt': '2026-12-10T10:00:00.000Z',
+      });
+
+      expect(issue.id, 'iss-1');
+      expect(issue.title, 'SQL injection en endpoint');
+      expect(issue.normalizedSeverity, 'critical');
+      expect(issue.repository, 'org/kodus-ai');
+      expect(issue.filePath, 'src/db/users.ts');
+      expect(issue.createdAt, DateTime.utc(2026, 12, 10, 10));
+    });
+
+    test('payload vacío no lanza y usa valores por defecto', () {
+      final issue = Issue.fromJson({});
+      expect(issue.id, 'unknown');
+      expect(issue.title, 'Sin título');
+      expect(issue.normalizedSeverity, 'medium');
     });
   });
 

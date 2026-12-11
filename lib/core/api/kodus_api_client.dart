@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../models/issue.dart';
 import '../models/pull_request.dart';
 import '../models/suggestion.dart';
 import '../models/usage_overview.dart';
@@ -212,5 +213,32 @@ class KodusApiClient {
     // Tolerante al wrapper ApiResponseBaseDto (`data`) o payload en raíz.
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return UsageOverview.fromJson(payload);
+  }
+
+  /// `GET /issues` — issues de seguridad/calidad detectados por Kody
+  /// (IssueDto[], tolerante al wrapper `data`). Filtros opcionales.
+  Future<List<Issue>> fetchIssues({String? status, String? severity}) async {
+    final response = await _dio.get<dynamic>(
+      '/issues',
+      queryParameters: {
+        if (status != null && status.isNotEmpty) 'status': status,
+        if (severity != null && severity.isNotEmpty) 'severity': severity,
+      },
+    );
+    _requireOk(response);
+    final body = response.data;
+    // El listado puede venir como array en raíz o envuelto en `data`.
+    final List<dynamic> list;
+    if (body is List<dynamic>) {
+      list = body;
+    } else if (body is Map<String, dynamic>) {
+      list = (body['data'] as List<dynamic>? ?? const []);
+    } else {
+      list = const [];
+    }
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(Issue.fromJson)
+        .toList();
   }
 }
