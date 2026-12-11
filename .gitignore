@@ -47,5 +47,10 @@ app.*.map.json
 # Machine-specific Android SDK paths
 android/local.properties
 
+# Keystore de firma de release y sus credenciales (nunca versionar)
+android/key.properties
+android/app/upload-keystore.jks
+*.jks
+
 # Widget Preview related
 .widget_preview/
