@@ -59,11 +59,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         }
         return;
       }
-      await schedulePolling(Duration(minutes: _settings.intervalMinutes));
+      // El scheduler puede fallar (iOS sin BGTaskScheduler, plataforma sin
+      // soporte): informar y no persistir el estado (review Kody, PR #4).
+      try {
+        await schedulePolling(Duration(minutes: _settings.intervalMinutes));
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No se pudo programar el sondeo en background'),
+            ),
+          );
+        }
+        return;
+      }
     } else {
-      await cancelPolling();
+      try {
+        await cancelPolling();
+      } catch (_) {
+        // Cancelar falla solo en plataformas sin soporte: seguimos.
+      }
     }
     await _save(_settings.copyWith(enabled: value));
+    // Refresca "Repositorios vigilados": el snapshot puede haberse poblado
+    // con el primer sondeo (review Kody, PR #4).
+    await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -82,7 +102,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final interval = int.parse(minutes);
     await _save(_settings.copyWith(intervalMinutes: interval));
     if (_settings.enabled) {
-      await schedulePolling(Duration(minutes: interval));
+      try {
+        await schedulePolling(Duration(minutes: interval));
+      } catch (_) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No se pudo reprogramar el sondeo'),
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -98,6 +128,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _checkNow() async {
     final ok = await checkNow();
+    // El sondeo puede haber poblado el snapshot: refresca la lista de repos.
+    await _load();
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(

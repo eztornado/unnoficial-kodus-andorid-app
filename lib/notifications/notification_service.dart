@@ -78,10 +78,9 @@ class NotificationService {
     if (changes.isEmpty) return;
     await initialize();
 
-    var id = 1;
     for (final change in changes.take(10)) {
       await _show(
-        id++,
+        notificationIdFor(change.pr.id),
         change.title,
         change.pr.title,
       );
@@ -97,6 +96,14 @@ class NotificationService {
         summaryBody,
       );
     }
+  }
+
+  /// Id de notificación estable por PR (evita que cada sondeo sobrescriba
+  /// las notificaciones anteriores; review Kody, PR #4). El id 0 queda
+  /// reservado para la notificación resumen del grupo.
+  static int notificationIdFor(String prId) {
+    final hash = prId.hashCode & 0x7fffffff;
+    return hash == 0 ? 1 : hash;
   }
 
   Future<void> _show(int id, String title, String? body) async {

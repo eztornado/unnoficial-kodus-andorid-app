@@ -4,6 +4,7 @@ import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
 import 'package:kodus_mobile/core/storage/session_controller.dart';
+import 'package:kodus_mobile/notifications/notification_service.dart';
 import 'package:kodus_mobile/notifications/pr_changes.dart';
 
 void main() {
@@ -121,6 +122,62 @@ void main() {
         changes.map((c) => c.type),
         containsAll([PRChangeType.newPR, PRChangeType.stateChanged]),
       );
+    });
+  });
+
+  group('mergeSnapshots (paginación)', () {
+    test('los PRs actuales prevalecen y se conservan los ausentes', () {
+      final previous = [
+        PullRequest(
+          id: '1',
+          title: 'PR uno',
+          repository: 'kodus-ai',
+          state: 'open',
+          number: 1,
+        ),
+        PullRequest(
+          id: '3',
+          title: 'PR tres (página 2)',
+          repository: 'kodus-ai',
+          state: 'open',
+          number: 3,
+        ),
+      ];
+      final current = [
+        PullRequest(
+          id: '1',
+          title: 'PR uno',
+          repository: 'kodus-ai',
+          state: 'merged',
+          number: 1,
+        ),
+        PullRequest(
+          id: '2',
+          title: 'PR dos',
+          repository: 'otro-repo',
+          state: 'open',
+          number: 2,
+        ),
+      ];
+
+      final merged = mergeSnapshots(previous, current);
+      expect(merged, hasLength(3));
+      expect(merged.singleWhere((p) => p.id == '1').state, 'merged');
+      expect(merged.singleWhere((p) => p.id == '3').state, 'open');
+      expect(merged.singleWhere((p) => p.id == '2').repository, 'otro-repo');
+    });
+  });
+
+  group('notificationIdFor (ids estables)', () {
+    test('genera ids estables y distintos por PR, nunca 0', () {
+      final a1 = NotificationService.notificationIdFor('pr-abc');
+      final a2 = NotificationService.notificationIdFor('pr-abc');
+      final b = NotificationService.notificationIdFor('pr-xyz');
+
+      expect(a1, a2);
+      expect(a1, isNot(equals(b)));
+      expect(a1, isNot(equals(0)));
+      expect(b, isNot(equals(0)));
     });
   });
 

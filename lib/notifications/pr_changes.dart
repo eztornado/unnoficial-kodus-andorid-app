@@ -64,3 +64,19 @@ List<PRChange> detectChanges(
 Map<String, String> statesMap(List<PullRequest> prs) => {
   for (final pr in prs) pr.id: pr.state,
 };
+
+/// Fusiona el snapshot anterior con la página actual de resultados.
+///
+/// La lista actual prevalece por id; los PRs que no vengan en la página
+/// (paginación) se conservan con su último estado conocido para no
+/// renotificarlos como nuevos cuando reaparezcan (review Kody, PR #4).
+List<PullRequest> mergeSnapshots(
+  List<PullRequest> previous,
+  List<PullRequest> current,
+) {
+  final byId = {for (final pr in previous) pr.id: pr};
+  for (final pr in current) {
+    byId[pr.id] = pr;
+  }
+  return byId.values.toList();
+}

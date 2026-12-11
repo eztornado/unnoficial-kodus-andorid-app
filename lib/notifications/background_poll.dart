@@ -51,19 +51,23 @@ Future<bool> pollAndNotify() async {
     final prs = await api.fetchPullRequests();
 
     final store = PRSnapshotStore(prefs);
-    final previousStates = await store.loadStates();
+    final previous = await store.loadAll();
     final changes = detectChanges(
       prs,
-      previousStates,
+      statesMap(previous),
       mutedRepos: settings.mutedRepos,
     );
 
-    // Persiste siempre el snapshot para no renotificar en el próximo ciclo.
-    await store.save(prs);
-
+    // Notifica ANTES de persistir: si la publicación falla, el snapshot
+    // queda intacto y el próximo sondeo reintentará el evento
+    // (review Kody, PR #4 — no perder cambios de PR).
     if (changes.isNotEmpty) {
       await NotificationService.instance.notifyChanges(changes);
     }
+
+    // Fusiona con el snapshot anterior para no perder PRs fuera de la
+    // página actual (paginación) y acota el tamaño.
+    await store.save(mergeSnapshots(previous, prs));
     return true;
   } catch (_) {
     return false;
