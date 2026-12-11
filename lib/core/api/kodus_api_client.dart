@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../models/issue.dart';
 import '../models/byok.dart';
 import '../models/kody_rule.dart';
+import '../models/organization.dart';
 import '../models/pull_request.dart';
 import '../models/review_settings.dart';
 import '../models/suggestion.dart';
@@ -344,5 +345,58 @@ class KodusApiClient {
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return RulesLibraryPage.fromJson(payload);
+  }
+
+  /// `GET /team/` — equipos de la organización autenticada
+  /// (TeamListResponseDto).
+  Future<List<Team>> fetchTeams() async {
+    final response = await _dio.get<dynamic>('/team/');
+    _requireOk(response);
+    final body = response.data;
+    final List<dynamic> list;
+    if (body is List<dynamic>) {
+      list = body;
+    } else if (body is Map<String, dynamic>) {
+      list = (body['data'] as List<dynamic>? ?? const []);
+    } else {
+      list = const [];
+    }
+    return list
+        .whereType<Map<String, dynamic>>()
+        .map(Team.fromJson)
+        .toList();
+  }
+
+  /// `GET /code-management/repositories/selected?teamId=…` — repositorios
+  /// seleccionados del equipo (CodeManagementRepositoriesResponseDto).
+  Future<List<CodeRepository>> fetchSelectedRepositories(
+    String teamId,
+  ) async {
+    final response = await _dio.get<dynamic>(
+      '/code-management/repositories/selected',
+      queryParameters: {
+        'teamId': teamId,
+        'perPage': '100',
+      },
+    );
+    _requireOk(response);
+    final body = response.data;
+    // DTO: array en `data`; toleramos también array en raíz o en
+    // `repositories` según la instancia.
+    List<dynamic> raw = const [];
+    if (body is List<dynamic>) {
+      raw = body;
+    } else if (body is Map<String, dynamic>) {
+      final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+      if (payload['data'] is List<dynamic>) {
+        raw = payload['data'] as List<dynamic>;
+      } else if (payload['repositories'] is List<dynamic>) {
+        raw = payload['repositories'] as List<dynamic>;
+      }
+    }
+    return raw
+        .whereType<Map<String, dynamic>>()
+        .map(CodeRepository.fromJson)
+        .toList();
   }
 }
