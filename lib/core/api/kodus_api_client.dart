@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 
 import '../models/pull_request.dart';
+import '../models/suggestion.dart';
 
 /// Cliente HTTP para la API de una instancia Kodus (self-hosted o Kodus Cloud).
 ///
@@ -110,5 +111,38 @@ class KodusApiClient {
         .whereType<Map<String, dynamic>>()
         .map(PullRequest.fromJson)
         .toList();
+  }
+
+  /// `GET /pull-requests/suggestions?prUrl=…&prNumber=…&format=json` —
+  /// sugerencias de review agrupadas por fichero y a nivel de PR
+  /// (PullRequestSuggestionsResponseDto).
+  Future<PRSuggestions> fetchSuggestions({
+    String? prUrl,
+    int? prNumber,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/pull-requests/suggestions',
+      queryParameters: {
+        if (prUrl != null && prUrl.isNotEmpty) 'prUrl': prUrl,
+        if (prNumber != null) 'prNumber': '$prNumber',
+        'format': 'json',
+      },
+    );
+
+    // Respuesta tolerante: el interceptor global puede envolver el payload
+    // en `data` (ApiResponseBaseDto) o devolverlo en la raíz.
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    final groups = (payload['suggestions'] as Map<String, dynamic>?) ?? const {};
+    List<Suggestion> parse(Object? list) =>
+        (list as List<dynamic>? ?? const [])
+            .whereType<Map<String, dynamic>>()
+            .map(Suggestion.fromJson)
+            .toList();
+
+    return PRSuggestions(
+      files: parse(groups['files']),
+      prLevel: parse(groups['prLevel']),
+    );
   }
 }

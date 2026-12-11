@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../core/storage/session_controller.dart';
 import '../features/cockpit/cockpit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import '../features/prs/pull_request_detail_screen.dart';
 import '../features/prs/pull_requests_screen.dart';
 import '../features/settings/settings_screen.dart';
 import 'home_shell.dart';
@@ -40,6 +41,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/pull-requests',
             builder: (context, state) => const PullRequestsScreen(),
+          ),
+          GoRoute(
+            path: '/pull-requests/detail',
+            builder: (context, state) => PullRequestDetailScreen(
+              ref: PullRequestRef.fromQuery(
+                state.uri.queryParameters,
+              ),
+            ),
           ),
           GoRoute(
             path: '/settings',

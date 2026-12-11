@@ -1,5 +1,9 @@
+import 'dart:convert';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
+import '../core/models/pull_request.dart';
+import '../features/prs/pull_request_detail_screen.dart';
 import 'pr_changes.dart';
 
 /// Envoltorio sobre `flutter_local_notifications`: inicialización, canal de
@@ -18,6 +22,9 @@ class NotificationService {
 
   bool _initialized = false;
 
+  /// Callback invocado al tocar una notificación (payload = JSON del PR).
+  static void Function(String payload)? onNotificationTap;
+
   /// Inicializa el plugin y crea el canal de notificaciones (Android).
   Future<void> initialize() async {
     if (_initialized) return;
@@ -25,7 +32,15 @@ class NotificationService {
       android: AndroidInitializationSettings('@mipmap/ic_launcher'),
       iOS: DarwinInitializationSettings(),
     );
-    await _plugin.initialize(settings: settings);
+    await _plugin.initialize(
+      settings: settings,
+      onDidReceiveNotificationResponse: (response) {
+        final payload = response.payload;
+        if (payload != null && payload.isNotEmpty) {
+          onNotificationTap?.call(payload);
+        }
+      },
+    );
 
     final android = _plugin
         .resolvePlatformSpecificImplementation<
@@ -83,6 +98,7 @@ class NotificationService {
         notificationIdFor(change.pr.id),
         change.title,
         change.pr.title,
+        payload: jsonEncode(_payloadFor(change.pr)),
       );
     }
 
@@ -106,11 +122,56 @@ class NotificationService {
     return hash == 0 ? 1 : hash;
   }
 
-  Future<void> _show(int id, String title, String? body) async {
+  /// JSON compacto con lo mínimo para abrir el detalle del PR.
+  static Map<String, dynamic> _payloadFor(PullRequest pr) => {
+    'id': pr.id,
+    if (pr.number != null) 'number': pr.number,
+    if (pr.title.isNotEmpty) 'title': pr.title,
+    if (pr.repository.isNotEmpty) 'repository': pr.repository,
+    if (pr.state != 'unknown') 'state': pr.state,
+    if (pr.url != null && pr.url!.isNotEmpty) 'url': pr.url,
+  };
+
+  /// Payload pendiente si la app arrancó tocando una notificación
+  /// (arranque en frío); `null` si no.
+  Future<String?> initialPayload() async {
+    await initialize();
+    final details = await _plugin.getNotificationAppLaunchDetails();
+    if (details != null && details.didNotificationLaunchApp) {
+      final response = details.notificationResponse;
+      final payload = response?.payload;
+      if (payload != null && payload.isNotEmpty) return payload;
+    }
+    return null;
+  }
+
+  /// Convierte un payload de notificación en una URI de detalle.
+  static Uri? payloadToDetailUri(String payload) {
+    try {
+      final json = jsonDecode(payload);
+      if (json is! Map<String, dynamic>) return null;
+      return PullRequestRef(
+        id: json['id']?.toString() ?? 'unknown',
+        number: json['number'] is int
+            ? json['number'] as int
+            : int.tryParse(json['number']?.toString() ?? ''),
+        title: json['title']?.toString() ?? '',
+        repository: json['repository']?.toString() ?? '',
+        state: json['state']?.toString() ?? 'unknown',
+        url: json['url']?.toString(),
+      ).toUri();
+    } on FormatException {
+      return null;
+    }
+  }
+
+  Future<void> _show(int id, String title, String? body,
+      {String? payload}) async {
     await _plugin.show(
       id: id,
       title: title,
       body: body,
+      payload: payload,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           _channelId,

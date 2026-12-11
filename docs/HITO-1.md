@@ -57,7 +57,8 @@ Dado que una instancia self-hosted no suele ofrecer push, la estrategia implemen
 - Permisos: `POST_NOTIFICATIONS` en Android 13+ (solicitado al activar) y `UNUserNotificationCenter` en iOS (`BGTaskSchedulerPermittedIdentifiers` ya configurado en Info.plist).
 - Suscripciones por repositorio: "Repositorios vigilados" en Ajustes permite silenciar repos concretos.
 - Comprobación manual inmediata desde Ajustes ("Comprobar ahora").
-- Pendiente: deep-link al detalle del PR (requiere pantalla de detalle, hito siguiente) y modo webhook opcional.
+- Deep-link: tocar una notificación abre el detalle del PR con las sugerencias de Kody (`GET /pull-requests/suggestions`), incluso en arranque en frío.
+- Pendiente: modo webhook opcional y acciones sobre sugerencias (aprobar/descartar).
 
 ## 6. Criterios de aceptación
 
