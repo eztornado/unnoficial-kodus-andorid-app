@@ -113,9 +113,12 @@ class KodusApiClient {
   /// devuelve la URL base de la API detectada (`null` si ninguna responde
   /// como API).
   ///
-  /// Un 401/403 en un candidato TAMBIÉN lo valida: significa que la API
-  /// está ahí pero el token no es válido.
-  static const List<String> _apiCandidatePaths = ['', '/api'];
+  /// Un 401/403 valida el candidato SOLO si el cuerpo es JSON: un proxy o
+  /// WAF protegiendo la web también devuelve 401/403 pero en HTML
+  /// (review Kody, PR #18). Los candidatos se prueban en orden (primero
+  /// `/api`, el caso proxy más común) y cualquier excepción en uno no
+  /// aborta los siguientes.
+  static const List<String> _apiCandidatePaths = ['/api', ''];
 
   static Future<String?> probeApiBase({
     required String baseUrl,
@@ -127,15 +130,25 @@ class KodusApiClient {
       final client = KodusApiClient(baseUrl: candidate, token: token);
       try {
         // Endpoint ligero y autenticado: basta con que responda JSON.
-        await client._dio.get<Map<String, dynamic>>(
+        final response = await client._dio.get<Map<String, dynamic>>(
           '/organization/name',
           options: Options(validateStatus: (s) => s != null && s < 500),
         );
-        return candidate;
+        final contentType =
+            response.headers.value(Headers.contentTypeHeader) ?? '';
+        if (contentType.contains('application/json')) return candidate;
       } on DioException catch (e) {
         final status = e.response?.statusCode;
-        if (status == 401 || status == 403) return candidate;
-        // 404/HTML/timeout… probamos el siguiente candidato.
+        final contentType =
+            e.response?.headers.value(Headers.contentTypeHeader) ?? '';
+        if ((status == 401 || status == 403) &&
+            contentType.contains('application/json')) {
+          return candidate; // API encontrada; token inválido.
+        }
+        // Otros errores: siguiente candidato.
+      } catch (_) {
+        // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
+        // candidato, no abortar el resto (review Kody, PR #18).
       }
     }
     return null;
