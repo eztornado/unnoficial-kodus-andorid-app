@@ -18,10 +18,13 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Valida formato del tag
+        env:
+          TAG_NAME: ${{ github.ref_name }}
         run: |
-          # Evita inyección/nombres raros en nombres de fichero y releases.
-          if [[ ! "${{ github.ref_name }}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::El tag debe tener formato vX.Y.Z (ej. v0.1.0), recibido: ${{ github.ref_name }}"
+          # Igual que en el renombrado: por env, sin interpolación \
+          # ${{ }} en el script (review Kody, PR #15).
+          if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::El tag debe tener formato vX.Y.Z (ej. v0.1.0), recibido: $TAG_NAME"
             exit 1
           fi
 
