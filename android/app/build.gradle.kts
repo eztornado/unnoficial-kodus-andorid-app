@@ -1,7 +1,30 @@
+import java.util.Properties
+import java.io.FileInputStream
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+}
+
+// Firma de release opcional: si existe android/key.properties (generado por
+// CI desde secretos o por el desarrollador local), se firma con ese keystore;
+// si no, se firma con la clave debug para que `flutter build apk --release`
+// siga funcionando en pruebas.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+if (keystorePropertiesFile.exists()) {
+    keystoreProperties.load(FileInputStream(keystorePropertiesFile))
+    // Valida claves antes de castear: un key.properties incompleto debe
+    // fallar con mensaje claro, no con un ClassCastException opaco
+    // (review Kody, PR #15).
+    val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val missing = requiredKeys.filter { keystoreProperties[it] == null }
+    if (missing.isNotEmpty()) {
+        throw GradleException(
+            "key.properties incompleto: faltan las claves ${missing.joinToString(", ")}",
+        )
+    }
 }
 
 android {
@@ -32,11 +55,26 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keystorePropertiesFile.exists()) {
+                storeFile = file(keystoreProperties["storeFile"] as String)
+                storePassword = keystoreProperties["storePassword"] as String
+                keyAlias = keystoreProperties["keyAlias"] as String
+                keyPassword = keystoreProperties["keyPassword"] as String
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Firma con el keystore de release si hay key.properties; si no,
+            // firma con la clave debug (solo pruebas locales).
+            signingConfig = if (keystorePropertiesFile.exists()) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

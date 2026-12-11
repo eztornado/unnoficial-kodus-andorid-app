@@ -42,7 +42,29 @@ Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en
 
 ## CI
 
-GitHub Actions (`.github/workflows/ci.yml`) ejecuta `analyze` + `test` y compila un APK debug en cada PR a `main`.
+- **CI** (
+  `.github/workflows/ci.yml`): en cada PR a `main` ejecuta `analyze` + `test` y compila un APK debug como artefacto.
+- **Release** (`.github/workflows/release.yml`): al hacer push de un tag `v*` compila el APK **release**, lo adjunta a un GitHub Release y lo sube como artefacto.
+
+### Publicar una versión
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+El workflow construye el APK release y lo publica en GitHub Releases como `kodus-mobile-<tag>.apk`.
+
+### Firma de release (opcional)
+
+Sin configurar nada, el APK sale firmado con la clave debug (solo para pruebas). Para una firma real, define estos secretos del repositorio y el workflow firmará automáticamente:
+
+| Secreto | Descripción |
+|---------|-------------|
+| `RELEASE_KEYSTORE_BASE64` | Keystore `.jks` codificado en base64 (`base64 -w0 upload-keystore.jks`) |
+| `RELEASE_KEYSTORE_PASSWORD` | Contraseña del keystore |
+| `RELEASE_KEY_ALIAS` | Alias de la clave |
+| `RELEASE_KEY_PASSWORD` | Contraseña de la clave |
 
 ## Licencia
 
