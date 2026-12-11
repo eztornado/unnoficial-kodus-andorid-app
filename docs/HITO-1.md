@@ -23,7 +23,7 @@ Desarrollar una app Flutter (Android primero, iOS después) que actúe como clie
 
 1. **Onboarding**: el usuario introduce la URL base (ej. `https://kodus.midominio.com`) y valida conectividad contra la API (`apps/api` de kodus-ai).
 2. **Autenticación**: login con credenciales o API key/token; el token se guarda cifrado y se refresca según lo soporte la API.
-3. **Certificados**: opción explícita para aceptar certificados autofirmados (con aviso), típico en self-hosted.
+3. **Certificados**: opción explícita para aceptar certificados autofirmados, **anclada al certificado concreto del usuario** (fingerprint SPKI/SHA-256 o clave pública, no aceptación genérica de `badCertificateCallback`), aplicada únicamente al origen self-hosted configurado y **nunca a Kodus Cloud**. Tras el review de Kody (PR #2), se descarta aceptar cualquier certificado por el riesgo MITM.
 4. **Multi-entorno**: posibilidad de alternar entre self-hosted y Kodus Cloud.
 
 ## 4. Paridad con el panel web

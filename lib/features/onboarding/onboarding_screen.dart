@@ -37,9 +37,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
 
     try {
       // Comprueba que la instancia responde antes de guardar nada.
+      // Solo 2xx se considera éxito: 401/403 indican token inválido y el
+      // resto (404, etc.) una instancia que no responde correctamente
+      // (review Kody, PR #2 — no persistir credenciales no verificadas).
       final client = KodusApiClient(baseUrl: baseUrl, token: token);
       final status = await client.ping();
-      if (status >= 500) {
+      if (status == 401 || status == 403) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('El token de API no es válido para esta instancia'),
+          ),
+        );
+        return;
+      }
+      if (status < 200 || status >= 300) {
         messenger.showSnackBar(
           SnackBar(content: Text('La instancia respondió con error $status')),
         );
@@ -113,10 +124,14 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       if (v.isEmpty) {
                         return 'Introduce la URL de tu instancia';
                       }
-                      if (!Uri.tryParse(
-                        KodusApiClient.normalizeBaseUrl(v),
-                      )!.host.contains('.')) {
-                        return 'Introduce una URL válida (incluye https://)';
+                      try {
+                        final normalized = KodusApiClient.normalizeBaseUrl(v);
+                        final host = Uri.parse(normalized).host;
+                        if (!host.contains('.')) {
+                          return 'Introduce una URL válida (incluye https://)';
+                        }
+                      } on ArgumentError {
+                        return 'Usa https:// (http solo para localhost o red local)';
                       }
                       return null;
                     },
@@ -126,6 +141,10 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                     controller: _tokenController,
                     obscureText: true,
                     autocorrect: false,
+                    // Seguridad (review Kody, PR #2): sin sugerencias ni
+                    // autocompletado para que el teclado no memorice el token.
+                    enableSuggestions: false,
+                    keyboardType: TextInputType.visiblePassword,
                     decoration: const InputDecoration(
                       labelText: 'Token de API',
                       hintText: '••••••••••••••••',

@@ -28,17 +28,43 @@ class KodusApiClient {
 
   final Dio _dio;
 
-  /// Normaliza la URL introducida por el usuario: quita barra final y
-  /// rutas vacías.
+  /// Normaliza la URL introducida por el usuario: quita barra final.
+  ///
+  /// Seguridad (review Kody, PR #2): exige `https://` para no enviar el
+  /// token Bearer en claro. Solo se permite `http://` en hosts locales o de
+  /// red privada (desarrollo contra un self-hosted en LAN).
   static String normalizeBaseUrl(String url) {
     var normalized = url.trim();
-    if (!normalized.startsWith(RegExp(r'https?://'))) {
+    final hasScheme = RegExp(
+      r'^[a-zA-Z][a-zA-Z0-9+.-]*://',
+    ).hasMatch(normalized);
+    if (hasScheme) {
+      final uri = Uri.parse(normalized);
+      final isHttps = uri.scheme.toLowerCase() == 'https';
+      if (!isHttps && !_isPrivateOrLocal(uri.host)) {
+        throw ArgumentError.value(
+          url,
+          'url',
+          'La URL de la instancia debe usar https://',
+        );
+      }
+    } else {
       normalized = 'https://$normalized';
     }
     while (normalized.endsWith('/')) {
       normalized = normalized.substring(0, normalized.length - 1);
     }
     return normalized;
+  }
+
+  /// `true` para localhost, 127.0.0.1 o rangos privados (LAN self-hosted).
+  static bool _isPrivateOrLocal(String host) {
+    final h = host.toLowerCase();
+    return h == 'localhost' ||
+        h == '127.0.0.1' ||
+        h.startsWith('10.') ||
+        h.startsWith('192.168.') ||
+        RegExp(r'^172\.(1[6-9]|2\d|3[01])\.').hasMatch(h);
   }
 
   void setToken(String token) {

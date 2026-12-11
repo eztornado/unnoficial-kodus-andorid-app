@@ -13,10 +13,14 @@ import 'home_shell.dart';
 /// - `/onboarding`: configuración de la instancia self-hosted (URL + token).
 /// - `/` (shell): Cockpit, Pull Requests y Ajustes.
 final routerProvider = Provider<GoRouter>((ref) {
-  final session = ref.watch(sessionProvider);
+  // El GoRouter se crea una sola vez; la sesión se lee dentro del redirect
+  // con `ref.read` para no reconstruir el router (y perder el estado de
+  // navegación) en cada signIn/signOut. La sesión ya está restaurada en
+  // `main()` antes del primer frame.
+  final initialSession = ref.read(sessionProvider);
 
   return GoRouter(
-    initialLocation: session.isAuthenticated ? '/' : '/onboarding',
+    initialLocation: initialSession.isAuthenticated ? '/' : '/onboarding',
     redirect: (context, state) {
       final authenticated = ref.read(sessionProvider).isAuthenticated;
       final goingToOnboarding = state.matchedLocation == '/onboarding';
