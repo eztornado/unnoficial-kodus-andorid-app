@@ -56,10 +56,34 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
         );
         return;
       }
-      await ref
-          .read(sessionProvider.notifier)
-          .signIn(baseUrl: baseUrl, token: token);
-      if (mounted) context.go('/');
+      // La raíz puede ser la interfaz web (proxy): detecta dónde vive la
+      // API probando candidatos (raíz y /api).
+      final apiBase = await KodusApiClient.probeApiBase(
+        baseUrl: baseUrl,
+        token: token,
+      );
+      if (apiBase == null) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              'No se encontró la API en $baseUrl ni $baseUrl/api. '
+              'Revisa la URL de la API de tu instancia.',
+            ),
+          ),
+        );
+        return;
+      }
+      await ref.read(sessionProvider.notifier).signIn(
+            baseUrl: baseUrl,
+            token: token,
+            apiBaseUrl: apiBase,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('API detectada en $apiBase')),
+        );
+        context.go('/');
+      }
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(

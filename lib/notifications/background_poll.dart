@@ -46,8 +46,12 @@ Future<bool> pollAndNotify() async {
     final baseUrl = await creds.readBaseUrl();
     final token = await creds.readToken();
     if (baseUrl == null || token == null) return true;
-
-    final api = KodusApiClient(baseUrl: baseUrl, token: token);
+    // Usa la URL de la API detectada en onboarding (puede diferir de la web).
+    final apiBaseUrl = await creds.readApiBaseUrl();
+    final api = KodusApiClient(
+      baseUrl: apiBaseUrl ?? baseUrl,
+      token: token,
+    );
     final prs = await api.fetchPullRequests();
 
     final store = PRSnapshotStore(prefs);
