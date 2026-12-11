@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../core/storage/session_controller.dart';
+import '../features/byok/byok_screen.dart';
 import '../features/cockpit/cockpit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/prs/pull_request_detail_screen.dart';
@@ -34,6 +35,11 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
+      ),
+      // Subpantalla fuera del shell (sin barra de navegación inferior).
+      GoRoute(
+        path: '/byok',
+        builder: (context, state) => const ByokScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) => HomeShell(location: state.matchedLocation, child: child),

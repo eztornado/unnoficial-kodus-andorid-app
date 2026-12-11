@@ -233,6 +233,25 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                     ),
                   ),
                 ],
+                const SizedBox(height: 16),
+                Text(
+                  'Organización',
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.extension_outlined),
+                    title: const Text('Proveedores LLM (BYOK)'),
+                    subtitle: const Text(
+                      'Config actual y prueba de claves de proveedores',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.push('/byok'),
+                  ),
+                ),
                 const SizedBox(height: 24),
                 FilledButton.tonalIcon(
                   onPressed: () async {
