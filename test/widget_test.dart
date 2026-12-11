@@ -19,6 +19,42 @@ void main() {
         number: int.tryParse(id),
       );
 
+  group('PullRequestRef.identifiable (fetchSuggestions)', () {
+    test('identificable con url', () {
+      expect(
+        PullRequestRef(id: 'a', url: 'https://github.com/x/y/pull/1')
+            .identifiable,
+        isTrue,
+      );
+    });
+
+    test('identificable con repositoryId + number', () {
+      expect(
+        PullRequestRef(id: 'a', repositoryId: 'repo-1', number: 7).identifiable,
+        isTrue,
+      );
+    });
+
+    test('no identificable sin url ni repositoryId, o sin number', () {
+      expect(PullRequestRef(id: 'a').identifiable, isFalse);
+      expect(
+        PullRequestRef(id: 'a', repositoryId: 'repo-1').identifiable,
+        isFalse,
+      );
+    });
+
+    test('fetchSuggestions lanza ArgumentError si no hay identificación', () {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+      );
+      expect(
+        () => client.fetchSuggestions(prNumber: 7),
+        throwsArgumentError,
+      );
+    });
+  });
+
   group('deep-link de notificaciones', () {
     test('PullRequestRef.toUri apunta a /pull-requests/detail con query', () {
       final uri = PullRequestRef(
@@ -264,6 +300,20 @@ void main() {
   });
 
   group('PullRequest.fromJson (parseo tolerante)', () {
+    test('extrae repositoryId del objeto repo o del campo plano', () {
+      final fromRepoObj = PullRequest.fromJson({
+        'id': 'a',
+        'repository': {'id': 'repo-uuid-1', 'name': 'kodus-ai'},
+      });
+      expect(fromRepoObj.repositoryId, 'repo-uuid-1');
+
+      final fromFlat = PullRequest.fromJson({
+        'id': 'b',
+        'repositoryId': 'repo-uuid-2',
+      });
+      expect(fromFlat.repositoryId, 'repo-uuid-2');
+    });
+
     test('mapea campos estándar', () {
       final pr = PullRequest.fromJson({
         'id': 'abc-123',

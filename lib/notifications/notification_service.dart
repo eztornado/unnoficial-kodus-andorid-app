@@ -130,6 +130,8 @@ class NotificationService {
     if (pr.repository.isNotEmpty) 'repository': pr.repository,
     if (pr.state != 'unknown') 'state': pr.state,
     if (pr.url != null && pr.url!.isNotEmpty) 'url': pr.url,
+    if (pr.repositoryId != null && pr.repositoryId!.isNotEmpty)
+      'repositoryId': pr.repositoryId,
   };
 
   /// Payload pendiente si la app arrancó tocando una notificación
@@ -159,6 +161,7 @@ class NotificationService {
         repository: json['repository']?.toString() ?? '',
         state: json['state']?.toString() ?? 'unknown',
         url: json['url']?.toString(),
+        repositoryId: json['repositoryId']?.toString(),
       ).toUri();
     } on FormatException {
       return null;

@@ -100,12 +100,27 @@ class KodusApiClient {
     return null;
   }
 
+  /// Garantiza respuesta 2xx: con `validateStatus` permitiendo <500, un
+  /// 401/404 llegaría aquí como respuesta y se trataría como éxito
+  /// (review Kody, PR #5).
+  void _requireOk(Response<dynamic> response) {
+    final status = response.statusCode ?? 0;
+    if (status < 200 || status >= 300) {
+      throw DioException.badResponse(
+        statusCode: status,
+        requestOptions: response.requestOptions,
+        response: response,
+      );
+    }
+  }
+
   /// `GET /pull-requests/executions` — lista de PRs revisados por Kody.
   Future<List<PullRequest>> fetchPullRequests({int limit = 50}) async {
     final response = await _dio.get<List<dynamic>>(
       '/pull-requests/executions',
       queryParameters: {'limit': limit},
     );
+    _requireOk(response);
     final data = response.data ?? const <dynamic>[];
     return data
         .whereType<Map<String, dynamic>>()
@@ -113,21 +128,40 @@ class KodusApiClient {
         .toList();
   }
 
-  /// `GET /pull-requests/suggestions?prUrl=…&prNumber=…&format=json` —
+  /// `GET /pull-requests/suggestions?prUrl=…&repositoryId=…&prNumber=…` —
   /// sugerencias de review agrupadas por fichero y a nivel de PR
   /// (PullRequestSuggestionsResponseDto).
+  ///
+  /// El PR se identifica con [prUrl] o con [repositoryId]+[prNumber]
+  /// (docs del endpoint); si no hay forma de identificarlo lanza
+  /// [ArgumentError].
   Future<PRSuggestions> fetchSuggestions({
     String? prUrl,
+    String? repositoryId,
     int? prNumber,
   }) async {
+    final identifiable =
+        (prUrl != null && prUrl.isNotEmpty) ||
+        (repositoryId != null &&
+            repositoryId.isNotEmpty &&
+            prNumber != null);
+    if (!identifiable) {
+      throw ArgumentError(
+        'Se requiere prUrl, o repositoryId + prNumber, para identificar el PR',
+      );
+    }
+
     final response = await _dio.get<Map<String, dynamic>>(
       '/pull-requests/suggestions',
       queryParameters: {
         if (prUrl != null && prUrl.isNotEmpty) 'prUrl': prUrl,
+        if (repositoryId != null && repositoryId.isNotEmpty)
+          'repositoryId': repositoryId,
         if (prNumber != null) 'prNumber': '$prNumber',
         'format': 'json',
       },
     );
+    _requireOk(response);
 
     // Respuesta tolerante: el interceptor global puede envolver el payload
     // en `data` (ApiResponseBaseDto) o devolverlo en la raíz.

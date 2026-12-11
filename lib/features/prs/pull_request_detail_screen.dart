@@ -15,6 +15,7 @@ class PullRequestRef {
     this.repository = '',
     this.state = 'unknown',
     this.url,
+    this.repositoryId,
   });
 
   final String id;
@@ -23,6 +24,14 @@ class PullRequestRef {
   final String repository;
   final String state;
   final String? url;
+
+  /// Id interno del repositorio en Kodus (para fetchSuggestions).
+  final String? repositoryId;
+
+  /// ¿Hay suficiente información para pedir sugerencias?
+  bool get identifiable =>
+      (url != null && url!.isNotEmpty) ||
+      (repositoryId != null && repositoryId!.isNotEmpty && number != null);
 
   /// Construye la URI de detalle para un PR (listado o notificación).
   Uri toUri() => Uri(
@@ -34,6 +43,8 @@ class PullRequestRef {
       if (repository.isNotEmpty) 'repository': repository,
       if (state.isNotEmpty && state != 'unknown') 'state': state,
       if (url != null && url!.isNotEmpty) 'url': url!,
+      if (repositoryId != null && repositoryId!.isNotEmpty)
+        'repositoryId': repositoryId!,
     },
   );
 
@@ -45,6 +56,7 @@ class PullRequestRef {
       repository: query['repository'] ?? '',
       state: query['state'] ?? 'unknown',
       url: query['url'],
+      repositoryId: query['repositoryId'],
     );
   }
 }
@@ -74,8 +86,16 @@ class _PullRequestDetailScreenState
   Future<PRSuggestions?> _loadSuggestions() async {
     final api = ref.read(apiClientProvider);
     if (api == null) return null;
+    if (!widget.ref.identifiable) {
+      // El deep-link llegó sin url ni repositoryId+number: no se puede
+      // identificar el PR (review Kody, PR #5).
+      throw StateError(
+        'No se puede identificar el PR (falta url o repositoryId+número)',
+      );
+    }
     return api.fetchSuggestions(
       prUrl: widget.ref.url,
+      repositoryId: widget.ref.repositoryId,
       prNumber: widget.ref.number,
     );
   }

@@ -143,6 +143,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
       repository: pr.repository,
       state: pr.state,
       url: pr.url,
+      repositoryId: pr.repositoryId,
     ).toUri();
     context.go(uri.toString());
   }

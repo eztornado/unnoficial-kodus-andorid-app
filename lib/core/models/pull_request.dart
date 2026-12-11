@@ -13,6 +13,7 @@ class PullRequest {
     this.author,
     this.updatedAt,
     this.url,
+    this.repositoryId,
   });
 
   final String id;
@@ -23,6 +24,10 @@ class PullRequest {
   final String? author;
   final DateTime? updatedAt;
   final String? url;
+
+  /// Id interno del repositorio en Kodus (necesario para identificar el PR
+  /// en `GET /pull-requests/suggestions` cuando no hay URL).
+  final String? repositoryId;
 
   /// Crea un [PullRequest] desde un item de la API, tolerando variantes de
   /// nombres de campo (`pullNumber`/`number`, `repository`/`repo`, …).
@@ -50,6 +55,9 @@ class PullRequest {
         ? (repoJson['name'] ?? repoJson['fullName'] ?? repoJson['full_name'] ?? '')
               .toString()
         : pick(['repository', 'repo', 'repositoryName']);
+    final repositoryId = repoJson is Map<String, dynamic>
+        ? (repoJson['id'] ?? repoJson['uuid'] ?? repoJson['_id'])?.toString()
+        : pick(['repositoryId', 'repoId']);
 
     final updatedRaw = json['updatedAt'] ?? json['updated_at'];
     final updatedAt = updatedRaw == null
@@ -60,6 +68,7 @@ class PullRequest {
       id: id.isEmpty ? 'unknown' : id,
       title: pick(['title', 'pullRequestTitle', 'name']),
       repository: repository,
+      repositoryId: repositoryId,
       state: (pick(['state', 'status', 'reviewStatus'])).isEmpty
           ? 'unknown'
           : pick(['state', 'status', 'reviewStatus']),
@@ -74,6 +83,7 @@ class PullRequest {
     'id': id,
     'title': title,
     'repository': repository,
+    if (repositoryId != null) 'repositoryId': repositoryId,
     'state': state,
     if (number != null) 'number': number,
     if (author != null) 'author': author,
