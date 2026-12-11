@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import '../models/issue.dart';
 import '../models/byok.dart';
 import '../models/pull_request.dart';
+import '../models/review_settings.dart';
 import '../models/suggestion.dart';
 import '../models/usage_overview.dart';
 
@@ -243,20 +244,41 @@ class KodusApiClient {
         .toList();
   }
 
-  /// `GET /organization-parameters/find-by-key?key=byok_config` — config
-  /// BYOK de la organización (credenciales + modelos), tolerante al
-  /// wrapper `data`.
-  Future<ByokConfig?> fetchByokConfig() async {
-    final response = await _dio.get<Map<String, dynamic>>(
-      '/organization-parameters/find-by-key',
-      queryParameters: {'key': 'byok_config'},
-    );
+  /// `GET /organization-parameters/find-by-key?key=…` — parámetro de
+  /// organización genérico, tolerante al wrapper `data`. Devuelve `null`
+  /// si no existe (404).
+  Future<Map<String, dynamic>?> fetchOrganizationParam(String key) async {
+    Response<Map<String, dynamic>> response;
+    try {
+      response = await _dio.get<Map<String, dynamic>>(
+        '/organization-parameters/find-by-key',
+        queryParameters: {'key': key},
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 404) return null;
+      rethrow;
+    }
     _requireOk(response);
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     final configValue =
         (payload['configValue'] as Map<String, dynamic>?) ?? const {};
     if (configValue.isEmpty) return null;
+    return configValue;
+  }
+
+  /// Configuración de review de la organización (modo + umbral).
+  Future<ReviewSettings?> fetchReviewSettings() async {
+    final config = await fetchOrganizationParam('review_mode_config');
+    if (config == null) return null;
+    return ReviewSettings.fromJson(config);
+  }
+
+  /// `GET /organization-parameters/find-by-key?key=byok_config` — config
+  /// BYOK de la organización (credenciales + modelos).
+  Future<ByokConfig?> fetchByokConfig() async {
+    final configValue = await fetchOrganizationParam('byok_config');
+    if (configValue == null) return null;
     return ByokConfig.fromJson(configValue);
   }
 

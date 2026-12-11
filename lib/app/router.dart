@@ -7,6 +7,7 @@ import '../features/cockpit/cockpit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/prs/pull_request_detail_screen.dart';
 import '../features/prs/pull_requests_screen.dart';
+import '../features/settings/review_settings_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/usage/token_usage_screen.dart';
 import 'home_shell.dart';
@@ -36,10 +37,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/onboarding',
         builder: (context, state) => const OnboardingScreen(),
       ),
-      // Subpantalla fuera del shell (sin barra de navegación inferior).
+      // Subpantallas fuera del shell (sin barra de navegación inferior).
       GoRoute(
         path: '/byok',
         builder: (context, state) => const ByokScreen(),
+      ),
+      GoRoute(
+        path: '/review-settings',
+        builder: (context, state) => const ReviewSettingsScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) => HomeShell(location: state.matchedLocation, child: child),
