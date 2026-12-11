@@ -27,12 +27,22 @@ class _OrganizationScreenState extends ConsumerState<OrganizationScreen> {
     final api = ref.read(apiClientProvider);
     if (api == null) return null;
     final teams = await api.fetchTeams();
-    // Selecciona el primer equipo automáticamente para cargar sus repos.
-    if (teams.isNotEmpty && mounted) {
-      setState(() {
-        _selectedTeam = teams.first;
-        _repos = api.fetchSelectedRepositories(teams.first.id);
-      });
+    if (!mounted) return teams;
+    if (teams.isNotEmpty) {
+      // Conserva la selección manual del usuario si el equipo sigue en la
+      // lista; usa teams.first solo al inicializar (review Kody, PR #12).
+      final previousId = _selectedTeam?.id;
+      final kept = previousId == null
+          ? null
+          : teams.where((t) => t.id == previousId).toList();
+      if (kept != null && kept.isNotEmpty) {
+        setState(() => _selectedTeam = kept.first);
+      } else {
+        setState(() {
+          _selectedTeam = teams.first;
+          _repos = api.fetchSelectedRepositories(teams.first.id);
+        });
+      }
     }
     return teams;
   }

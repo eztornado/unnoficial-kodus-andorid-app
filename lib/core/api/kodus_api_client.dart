@@ -369,20 +369,36 @@ class KodusApiClient {
 
   /// `GET /code-management/repositories/selected?teamId=…` — repositorios
   /// seleccionados del equipo (CodeManagementRepositoriesResponseDto).
+  ///
+  /// Pagina en bucle (100/página) hasta agotar resultados para no truncar
+  /// equipos grandes (review Kody, PR #12), con tope de seguridad de 10
+  /// páginas.
   Future<List<CodeRepository>> fetchSelectedRepositories(
     String teamId,
   ) async {
-    final response = await _dio.get<dynamic>(
-      '/code-management/repositories/selected',
-      queryParameters: {
-        'teamId': teamId,
-        'perPage': '100',
-      },
-    );
-    _requireOk(response);
-    final body = response.data;
-    // DTO: array en `data`; toleramos también array en raíz o en
-    // `repositories` según la instancia.
+    final repos = <CodeRepository>[];
+    const perPage = 100;
+    const maxPages = 10;
+    for (var page = 1; page <= maxPages; page++) {
+      final response = await _dio.get<dynamic>(
+        '/code-management/repositories/selected',
+        queryParameters: {
+          'teamId': teamId,
+          'page': '$page',
+          'perPage': '$perPage',
+        },
+      );
+      _requireOk(response);
+      final batch = _parseRepositories(response.data);
+      repos.addAll(batch);
+      if (batch.length < perPage) break;
+    }
+    return repos;
+  }
+
+  /// Extrae la lista de repos de las variantes de shape conocidas:
+  /// array en raíz, en `data` o en `repositories`.
+  List<CodeRepository> _parseRepositories(Object? body) {
     List<dynamic> raw = const [];
     if (body is List<dynamic>) {
       raw = body;
