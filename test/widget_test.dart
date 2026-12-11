@@ -158,6 +158,10 @@ void main() {
         'http://localhost:3000',
       );
       expect(
+        KodusApiClient.normalizeBaseUrl('http://127.0.0.1:8080'),
+        'http://127.0.0.1:8080',
+      );
+      expect(
         KodusApiClient.normalizeBaseUrl('http://192.168.1.50'),
         'http://192.168.1.50',
       );
@@ -171,6 +175,28 @@ void main() {
       );
       expect(
         () => KodusApiClient.normalizeBaseUrl('http://172.33.1.1'),
+        throwsArgumentError,
+      );
+    });
+
+    test('hostnames con prefijo de rango privado NO son red privada', () {
+      // review Kody PR #3: '10.evil.com' es un host público aunque empiece
+      // por '10.' — exigir https para no filtrar el token en claro.
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://10.evil.com'),
+        throwsArgumentError,
+      );
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://192.168.evil.com'),
+        throwsArgumentError,
+      );
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://172.16.5.evil.com'),
+        throwsArgumentError,
+      );
+      // IPv4 con octeto inválido tampoco es un literal privado válido.
+      expect(
+        () => KodusApiClient.normalizeBaseUrl('http://300.168.1.1'),
         throwsArgumentError,
       );
     });
