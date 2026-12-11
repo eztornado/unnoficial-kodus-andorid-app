@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -38,11 +39,15 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
   Future<(ByokConfig?, List<ByokProvider>)?> _load() async {
     final api = ref.read(apiClientProvider);
     if (api == null) return null;
-    final results = await Future.wait([
-      api.fetchByokConfig().catchError((_) => null),
-      api.fetchByokProviders(),
-    ]);
-    return (results[0] as ByokConfig?, results[1] as List<ByokProvider>);
+    // Un 404 del config es el caso legítimo "sin BYOK configurado"; otros
+    // errores de red se propagan para que la UI ofrezca reintento
+    // (review Kody, PR #9).
+    final config = await api.fetchByokConfig().catchError((Object e) {
+      if (e is DioException && e.response?.statusCode == 404) return null;
+      throw e;
+    });
+    final providers = await api.fetchByokProviders();
+    return (config, providers);
   }
 
   void _reload() {
@@ -57,20 +62,27 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
     final provider = _selectedProvider;
     if (provider == null) return;
 
+    final api = ref.read(apiClientProvider);
+    if (api == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Sin sesión configurada')));
+      return;
+    }
+
     setState(() {
       _testing = true;
       _testResult = null;
     });
-    final messenger = ScaffoldMessenger.of(context);
     try {
-      final api = ref.read(apiClientProvider)!;
       final result = await api.testByok(
         provider: provider.id,
         apiKey: _apiKeyController.text.trim(),
         baseURL: provider.acceptsBaseUrl ? _baseUrlController.text.trim() : null,
       );
+      if (!mounted) return;
       setState(() => _testResult = result);
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             result.ok
@@ -80,8 +92,9 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       setState(() => _testResult = ByokTestResult(ok: false, message: '$e'));
-      messenger.showSnackBar(
+      ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Error al probar la conexión: $e')),
       );
     } finally {
@@ -101,26 +114,9 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(child: CircularProgressIndicator());
           }
-          final data = snapshot.data;
-          if (data == null) {
-            return ListView(
-              padding: const EdgeInsets.all(24),
-              children: [
-                Icon(
-                  Icons.lock_outline,
-                  size: 56,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'Sin sesión configurada',
-                  style: theme.textTheme.titleMedium,
-                  textAlign: TextAlign.center,
-                ),
-              ],
-            );
-          }
-          final (config, providers) = data;
+          // El chequeo de error DEBE preceder al destructuring de data:
+          // con error, data es null y desestructurar lanzaría antes de
+          // llegar a la rama de reintento (review Kody, PR #9).
           if (snapshot.hasError) {
             return ListView(
               padding: const EdgeInsets.all(24),
@@ -153,6 +149,26 @@ class _ByokScreenState extends ConsumerState<ByokScreen> {
               ],
             );
           }
+          final data = snapshot.data;
+          if (data == null) {
+            return ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Icon(
+                  Icons.lock_outline,
+                  size: 56,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Sin sesión configurada',
+                  style: theme.textTheme.titleMedium,
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            );
+          }
+          final (config, providers) = data;
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
