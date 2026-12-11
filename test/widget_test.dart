@@ -4,6 +4,7 @@ import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/storage/credentials_store.dart';
 import 'package:kodus_mobile/core/storage/session_controller.dart';
+import 'package:kodus_mobile/notifications/pr_changes.dart';
 
 void main() {
   group('KodusApiClient.normalizeBaseUrl', () {
@@ -56,6 +57,69 @@ void main() {
       expect(
         () => KodusApiClient.normalizeBaseUrl('http://172.33.1.1'),
         throwsArgumentError,
+      );
+    });
+  });
+
+  group('detectChanges (notificaciones de PRs)', () {
+    final pr1Open = PullRequest(
+      id: '1',
+      title: 'PR uno',
+      repository: 'kodus-ai',
+      state: 'open',
+      number: 1,
+    );
+    final pr1Merged = PullRequest(
+      id: '1',
+      title: 'PR uno',
+      repository: 'kodus-ai',
+      state: 'merged',
+      number: 1,
+    );
+    final pr2 = PullRequest(
+      id: '2',
+      title: 'PR dos',
+      repository: 'otro-repo',
+      state: 'open',
+      number: 2,
+    );
+
+    test('detecta PR nuevo cuando no está en el snapshot', () {
+      final changes = detectChanges([pr1Open], {});
+      expect(changes, hasLength(1));
+      expect(changes.single.type, PRChangeType.newPR);
+      expect(changes.single.pr.id, '1');
+    });
+
+    test('detecta cambio de estado', () {
+      final changes = detectChanges([pr1Merged], {'1': 'open'});
+      expect(changes, hasLength(1));
+      expect(changes.single.type, PRChangeType.stateChanged);
+      expect(changes.single.previousState, 'open');
+      expect(changes.single.pr.state, 'merged');
+    });
+
+    test('no notifica si nada cambió', () {
+      final changes = detectChanges([pr1Open], {'1': 'open'});
+      expect(changes, isEmpty);
+    });
+
+    test('ignora repos silenciados', () {
+      final changes = detectChanges(
+        [pr1Open, pr2],
+        {},
+        mutedRepos: {'kodus-ai'},
+      );
+      expect(changes, hasLength(1));
+      expect(changes.single.pr.repository, 'otro-repo');
+    });
+
+    test('detecta mezcla de nuevos y cambios de estado', () {
+      final changes = detectChanges([pr1Merged, pr2], {'1': 'open'});
+      expect(changes, hasLength(2));
+      expect(
+        changes.map((c) => c.type),
+        containsAll([PRChangeType.newPR, PRChangeType.stateChanged]),
       );
     });
   });
