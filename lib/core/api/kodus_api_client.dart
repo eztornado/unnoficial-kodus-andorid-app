@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../models/issue.dart';
 import '../models/byok.dart';
+import '../models/kody_rule.dart';
 import '../models/pull_request.dart';
 import '../models/review_settings.dart';
 import '../models/suggestion.dart';
@@ -314,5 +315,34 @@ class KodusApiClient {
     final body = response.data ?? const {};
     final payload = (body['data'] as Map<String, dynamic>?) ?? body;
     return ByokTestResult.fromJson(payload);
+  }
+
+  /// `GET /kody-rules/find-by-organization-id` — reglas activas de la
+  /// organización (KodyRulesFindByOrgDataDto._rules).
+  Future<List<KodyRule>> fetchOrgRules() async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/kody-rules/find-by-organization-id',
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    final rules = (payload['_rules'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(KodyRule.fromJson)
+        .toList();
+    return rules;
+  }
+
+  /// `GET /kody-rules/find-library-kody-rules` — catálogo público de la
+  /// Biblioteca, paginado (KodyRulesLibraryResponseDto).
+  Future<RulesLibraryPage> fetchLibraryRules({int page = 1}) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/kody-rules/find-library-kody-rules',
+      queryParameters: {'page': '$page', 'limit': '20'},
+    );
+    _requireOk(response);
+    final body = response.data ?? const {};
+    final payload = (body['data'] as Map<String, dynamic>?) ?? body;
+    return RulesLibraryPage.fromJson(payload);
   }
 }

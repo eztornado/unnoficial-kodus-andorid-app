@@ -6,6 +6,7 @@ import 'package:kodus_mobile/core/api/kodus_api_client.dart';
 import 'package:kodus_mobile/core/api/jwt.dart';
 import 'package:kodus_mobile/core/models/byok.dart';
 import 'package:kodus_mobile/core/models/issue.dart';
+import 'package:kodus_mobile/core/models/kody_rule.dart';
 import 'package:kodus_mobile/core/models/pull_request.dart';
 import 'package:kodus_mobile/core/models/review_settings.dart';
 import 'package:kodus_mobile/core/models/suggestion.dart';
@@ -129,6 +130,61 @@ void main() {
       expect(ByokTestResult.fromJson({'ok': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'valid': true}).ok, isTrue);
       expect(ByokTestResult.fromJson({'success': false}).ok, isFalse);
+    });
+  });
+
+  group('KodyRule y LibraryRule (parseo tolerante)', () {
+    test('KodyRule mapea el DTO de reglas de la org', () {
+      final r = KodyRule.fromJson({
+        'uuid': 'r-1',
+        'title': 'Evita any en TypeScript',
+        'rule': 'No usar el tipo any…',
+        'severity': 'medium',
+        'status': 'active',
+        'scope': 'repo',
+        'path': 'libs/api',
+      });
+      expect(r.id, 'r-1');
+      expect(r.severity, 'medium');
+      expect(r.path, 'libs/api');
+    });
+
+    test('LibraryRule mapea el DTO de la Biblioteca', () {
+      final r = LibraryRule.fromJson({
+        'uuid': 'lib-1',
+        'title': 'Valida entradas',
+        'rule': 'Validar siempre…',
+        'why_is_this_important': 'Previene inyecciones',
+        'severity': 'high',
+        'language': 'typescript',
+        'buckets': ['security', 'quality'],
+        'positiveCount': 12,
+        'negativeCount': '3',
+        'good_example': 'zod.parse(x)',
+        'bad_example': 'JSON.parse(x)',
+      });
+      expect(r.id, 'lib-1');
+      expect(r.whyImportant, 'Previene inyecciones');
+      expect(r.buckets, ['security', 'quality']);
+      expect(r.positiveCount, 12);
+      expect(r.negativeCount, 3);
+    });
+
+    test('RulesLibraryPage extrae reglas y paginación', () {
+      final page = RulesLibraryPage.fromJson({
+        'data': [
+          {'uuid': 'lib-1', 'title': 'A', 'rule': 'b'},
+        ],
+        'pagination': {
+          'currentPage': 2,
+          'totalPages': 5,
+          'totalItems': 98,
+        },
+      });
+      expect(page.rules, hasLength(1));
+      expect(page.currentPage, 2);
+      expect(page.totalPages, 5);
+      expect(page.hasMore, isTrue);
     });
   });
 

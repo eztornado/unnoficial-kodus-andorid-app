@@ -7,6 +7,7 @@ import '../features/cockpit/cockpit_screen.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import '../features/prs/pull_request_detail_screen.dart';
 import '../features/prs/pull_requests_screen.dart';
+import '../features/rules/rules_screen.dart';
 import '../features/settings/review_settings_screen.dart';
 import '../features/settings/settings_screen.dart';
 import '../features/usage/token_usage_screen.dart';
@@ -45,6 +46,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/review-settings',
         builder: (context, state) => const ReviewSettingsScreen(),
+      ),
+      GoRoute(
+        path: '/rules',
+        builder: (context, state) => const RulesScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) => HomeShell(location: state.matchedLocation, child: child),
