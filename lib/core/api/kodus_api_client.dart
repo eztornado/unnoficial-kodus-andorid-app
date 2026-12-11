@@ -355,10 +355,17 @@ class KodusApiClient {
     final response = await _dio.get<Map<String, dynamic>>('/organization/name');
     _requireOk(response);
     final body = response.data ?? const {};
-    final name = body['data'] ?? body['name'];
-    return name == null || name.toString().isEmpty
-        ? null
-        : name.toString();
+    // Tolerante: `data` puede ser el nombre como String o un objeto con
+    // `name` dentro (review Kody, PR #14); se descarta cualquier valor no
+    // String para no mostrar un mapa en la UI.
+    final data = body['data'];
+    if (data is String && data.isNotEmpty) return data;
+    if (data is Map<String, dynamic>) {
+      final name = data['name'];
+      return name is String && name.isNotEmpty ? name : null;
+    }
+    final name = body['name'];
+    return name is String && name.isNotEmpty ? name : null;
   }
 
   /// `GET /cockpit/validate?organizationId=…` — ¿hay datos de cockpit y

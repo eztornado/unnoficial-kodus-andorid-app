@@ -28,6 +28,7 @@ class _CockpitScreenState extends ConsumerState<CockpitScreen> {
   }
 
   void _loadExtras() {
+    if (!mounted) return; // el postFrameCallback puede ejecutarse tras dispose.
     final orgId = ref.read(sessionProvider).organizationId;
     final api = ref.read(apiClientProvider);
     setState(() {
@@ -81,10 +82,43 @@ class _CockpitScreenState extends ConsumerState<CockpitScreen> {
             FutureBuilder<String?>(
               future: _orgName,
               builder: (context, orgSnapshot) {
+                // Errores diferenciados del caso "sin datos" para no
+                // confundir un fallo de API con falta de configuración
+                // (review Kody, PR #14).
+                if (orgSnapshot.hasError) {
+                  return Card(
+                    child: ListTile(
+                      leading: Icon(
+                        Icons.cloud_off_outlined,
+                        color: theme.colorScheme.error,
+                      ),
+                      title: const Text('No se pudo cargar la organización'),
+                      subtitle: Text(
+                        orgSnapshot.error.toString(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  );
+                }
                 final name = orgSnapshot.data;
                 return FutureBuilder<CockpitValidation?>(
                   future: _validation,
                   builder: (context, valSnapshot) {
+                    if (valSnapshot.hasError) {
+                      return Card(
+                        child: ListTile(
+                          leading: Icon(
+                            Icons.cloud_off_outlined,
+                            color: theme.colorScheme.error,
+                          ),
+                          title: Text(name ?? 'Organización'),
+                          subtitle: const Text(
+                            'Sin validación de datos (error de API)',
+                          ),
+                        ),
+                      );
+                    }
                     final validation = valSnapshot.data;
                     return Card(
                       child: ListTile(
@@ -99,7 +133,9 @@ class _CockpitScreenState extends ConsumerState<CockpitScreen> {
                         ),
                         title: Text(name ?? 'Organización'),
                         subtitle: Text(
-                          validation == null
+                          valSnapshot.hasError
+                              ? 'Sin validación de datos (error de API)'
+                              : validation == null
                               ? 'Sin validación de datos'
                               : validation.hasData
                               ? 'Cockpit con datos: '
