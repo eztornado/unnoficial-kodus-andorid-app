@@ -21,10 +21,10 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          # Igual que en el renombrado: por env, sin interpolación \
-          # ${{ }} en el script (review Kody, PR #15). El sufijo no admite
-          # puntos consecutivos ni '/' para impedir traversal en el nombre
-          # de fichero del APK.
+          # Igual que en el renombrado: el tag va por env, sin interpolación
+          # de expresiones en el script (review Kody, PR #15). El sufijo no
+          # admite puntos consecutivos ni '/' para impedir traversal en el
+          # nombre de fichero del APK.
           if [[ ! "$TAG_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
             echo "::error::El tag debe tener formato vX.Y.Z (ej. v0.1.0), recibido: $TAG_NAME"
             exit 1
@@ -72,8 +72,8 @@ jobs:
         env:
           TAG_NAME: ${{ github.ref_name }}
         run: |
-          # El tag se pasa por env (no interpolación ${{ }}) para evitar
-          # inyección de comandos en el script (review Kody, PR #15).
+          # El tag se pasa por env (sin interpolación de expresiones en el
+          # script) para evitar inyección de comandos (review Kody, PR #15).
           cp build/app/outputs/flutter-apk/app-release.apk \
              "kodus-mobile-${TAG_NAME}.apk"
 
