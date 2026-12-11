@@ -61,6 +61,38 @@ class PullRequestRef {
   }
 }
 
+/// Resultado de la carga de sugerencias, con estados diferenciados para
+/// que la UI decida si ofrece reintento (error transitorio) o no
+/// (PR no identificable, sin sesión).
+class _LoadOutcome {
+  const _LoadOutcome.data(this.suggestions)
+      : error = null,
+        unidentifiable = false,
+        noSession = false;
+
+  const _LoadOutcome.failure(this.error)
+      : suggestions = null,
+        unidentifiable = false,
+        noSession = false;
+
+  const _LoadOutcome.unidentifiable()
+      : suggestions = null,
+        error = null,
+        unidentifiable = true,
+        noSession = false;
+
+  const _LoadOutcome.noSession()
+      : suggestions = null,
+        error = null,
+        unidentifiable = false,
+        noSession = true;
+
+  final PRSuggestions? suggestions;
+  final Object? error;
+  final bool unidentifiable;
+  final bool noSession;
+}
+
 /// Detalle de un Pull Request: cabecera y sugerencias de review de Kody
 /// (`GET /pull-requests/suggestions`).
 class PullRequestDetailScreen extends ConsumerStatefulWidget {
@@ -75,29 +107,32 @@ class PullRequestDetailScreen extends ConsumerStatefulWidget {
 
 class _PullRequestDetailScreenState
     extends ConsumerState<PullRequestDetailScreen> {
-  late Future<PRSuggestions?> _suggestions;
-
+  late Future<_LoadOutcome> _suggestions;
   @override
   void initState() {
     super.initState();
     _suggestions = _loadSuggestions();
   }
 
-  Future<PRSuggestions?> _loadSuggestions() async {
+  Future<_LoadOutcome> _loadSuggestions() async {
     final api = ref.read(apiClientProvider);
-    if (api == null) return null;
+    if (api == null) return const _LoadOutcome.noSession();
     if (!widget.ref.identifiable) {
       // El deep-link llegó sin url ni repositoryId+number: no se puede
-      // identificar el PR (review Kody, PR #5).
-      throw StateError(
-        'No se puede identificar el PR (falta url o repositoryId+número)',
-      );
+      // identificar el PR. Estado diferenciado SIN reintento, porque
+      // reintentar no cambiaría el resultado (review Kody, PR #5).
+      return const _LoadOutcome.unidentifiable();
     }
-    return api.fetchSuggestions(
-      prUrl: widget.ref.url,
-      repositoryId: widget.ref.repositoryId,
-      prNumber: widget.ref.number,
-    );
+    try {
+      final suggestions = await api.fetchSuggestions(
+        prUrl: widget.ref.url,
+        repositoryId: widget.ref.repositoryId,
+        prNumber: widget.ref.number,
+      );
+      return _LoadOutcome.data(suggestions);
+    } catch (e) {
+      return _LoadOutcome.failure(e);
+    }
   }
 
   void _reload() {
@@ -154,7 +189,7 @@ class _PullRequestDetailScreenState
             ),
           ),
           const SizedBox(height: 8),
-          FutureBuilder<PRSuggestions?>(
+          FutureBuilder<_LoadOutcome>(
             future: _suggestions,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
@@ -165,22 +200,32 @@ class _PullRequestDetailScreenState
                   ),
                 );
               }
-              if (snapshot.hasError) {
+              final outcome =
+                  snapshot.data ?? const _LoadOutcome.unidentifiable();
+              if (outcome.unidentifiable) {
+                return const _SuggestionMessageCard(
+                  icon: Icons.link_off,
+                  message: 'No se puede identificar este PR',
+                  detail: 'El enlace no incluye URL ni repositorio y número, '
+                      'así que no se pueden cargar sus sugerencias.',
+                );
+              }
+              if (outcome.error != null) {
                 return _SuggestionMessageCard(
                   icon: Icons.cloud_off_outlined,
                   message: 'No se pudieron cargar las sugerencias',
-                  detail: snapshot.error.toString(),
+                  detail: outcome.error.toString(),
                   onRetry: _reload,
                 );
               }
-              final suggestions = snapshot.data;
-              if (suggestions == null) {
-                return _SuggestionMessageCard(
+              if (outcome.noSession) {
+                return const _SuggestionMessageCard(
                   icon: Icons.lock_outline,
                   message: 'Sin sesión configurada',
                 );
               }
-              if (suggestions.isEmpty) {
+              final suggestions = outcome.suggestions;
+              if (suggestions == null || suggestions.isEmpty) {
                 return _SuggestionMessageCard(
                   icon: Icons.check_circle_outline,
                   message: 'Sin sugerencias para este PR',
