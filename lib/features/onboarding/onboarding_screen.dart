@@ -36,30 +36,57 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     final token = _tokenController.text.trim();
 
     try {
-      // Comprueba que la instancia responde antes de guardar nada.
-      // Solo 2xx se considera éxito: 401/403 indican token inválido y el
-      // resto (404, etc.) una instancia que no responde correctamente
-      // (review Kody, PR #2 — no persistir credenciales no verificadas).
+      // Detecta dónde vive la API (raíz o /api) ANTES de exigir nada a la
+      // raíz: en instancias sin web en la raíz el ping daría 404 y bloquearía
+      // el probe de /api (review Kody, PR #18). El ping solo aporta contexto
+      // de error si el probe falla.
       final client = KodusApiClient(baseUrl: baseUrl, token: token);
-      final status = await client.ping();
-      if (status == 401 || status == 403) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('El token de API no es válido para esta instancia'),
-          ),
-        );
+      final pingStatus = await client.ping().catchError((Object _) => 0);
+      final apiBase = await KodusApiClient.probeApiBase(
+        baseUrl: baseUrl,
+        token: token,
+      );
+      if (apiBase == null) {
+        // El probe falló: traduce el ping a un mensaje accionable.
+        if (pingStatus == 401 || pingStatus == 403) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text('El token de API no es válido para esta instancia'),
+            ),
+          );
+        } else if (pingStatus >= 200 && pingStatus < 300) {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                'No se encontró la API en $baseUrl ni $baseUrl/api. '
+                'Revisa la URL de la API de tu instancia.',
+              ),
+            ),
+          );
+        } else {
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(
+                pingStatus == 0
+                    ? 'No se pudo conectar. Revisa la URL y tu conexión.'
+                    : 'La instancia respondió con error $pingStatus',
+              ),
+            ),
+          );
+        }
         return;
       }
-      if (status < 200 || status >= 300) {
-        messenger.showSnackBar(
-          SnackBar(content: Text('La instancia respondió con error $status')),
+      await ref.read(sessionProvider.notifier).signIn(
+            baseUrl: baseUrl,
+            token: token,
+            apiBaseUrl: apiBase,
+          );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('API detectada en $apiBase')),
         );
-        return;
+        context.go('/');
       }
-      await ref
-          .read(sessionProvider.notifier)
-          .signIn(baseUrl: baseUrl, token: token);
-      if (mounted) context.go('/');
     } catch (_) {
       messenger.showSnackBar(
         const SnackBar(

@@ -13,6 +13,11 @@ import '../models/usage_overview.dart';
 
 /// Cliente HTTP para la API de una instancia Kodus (self-hosted o Kodus Cloud).
 ///
+/// IMPORTANTE: [baseUrl] es la **URL de la API**, no la de la interfaz web.
+/// En self-hosted detrás de proxy la API suele estar bajo un prefijo
+/// (típicamente `/api`) o en otro host/puerto: usa [probeApiBase] para
+/// detectar la ruta correcta.
+///
 /// Endpoints mapeados desde `apps/api` de kodustech/kodus-ai (NestJS):
 ///  - `POST /auth/login` → sesión de usuario
 ///  - `GET  /pull-requests/executions` → ejecuciones de review por PR
@@ -100,6 +105,87 @@ class KodusApiClient {
     return response.statusCode ?? 0;
   }
 
+  /// Detecta la ruta donde vive la API de la instancia.
+  ///
+  /// Los despliegues self-hosted detrás de proxy suelen servir la interfaz
+  /// web en `/` y la API bajo un prefijo (típicamente `/api`) o en otro
+  /// host/puerto. Prueba candidatos contra un endpoint autenticado y
+  /// devuelve la URL base de la API detectada (`null` si ninguna responde
+  /// como API).
+  ///
+  /// Un 401/403 valida el candidato SOLO si el cuerpo es JSON: un proxy o
+  /// WAF protegiendo la web también devuelve 401/403 pero en HTML
+  /// (review Kody, PR #18). Los candidatos se prueban en orden (primero
+  /// `/api`, el caso proxy más común) y cualquier excepción en uno no
+  /// aborta los siguientes.
+  static const List<String> _apiCandidatePaths = ['/api', ''];
+
+  static Future<String?> probeApiBase({
+    required String baseUrl,
+    required String token,
+  }) async {
+    final normalized = normalizeBaseUrl(baseUrl);
+    for (final path in _apiCandidatePaths) {
+      final candidate = '$normalized$path';
+      final client = KodusApiClient(baseUrl: candidate, token: token);
+      try {
+        // Endpoint ligero y autenticado: basta con que responda JSON.
+        final response = await client._dio.get<Map<String, dynamic>>(
+          '/organization/name',
+          options: Options(validateStatus: (s) => s != null && s < 500),
+        );
+        final contentType =
+            response.headers.value(Headers.contentTypeHeader) ?? '';
+        if (contentType.contains('application/json')) return candidate;
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        final contentType =
+            e.response?.headers.value(Headers.contentTypeHeader) ?? '';
+        if ((status == 401 || status == 403) &&
+            contentType.contains('application/json')) {
+          return candidate; // API encontrada; token inválido.
+        }
+        // Otros errores: siguiente candidato.
+      } catch (_) {
+        // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
+        // candidato, no abortar el resto (review Kody, PR #18).
+      }
+    }
+    return null;
+  }
+
+  /// Convierte el cuerpo de una respuesta de listado en registros.
+  ///
+  /// Acepta array en raíz o envuelto en `data`. Si la instancia devolvió
+  /// HTML/texto (URL de API mal configurada), lanza un error claro en vez
+  /// de un casteo opaco (bug de la v1.0.0).
+  List<Map<String, dynamic>> _records(Object? body) {
+    if (body is String) {
+      throw DioException(
+        requestOptions: RequestOptions(path: '/'),
+        message: 'La instancia devolvió texto/HTML en vez de JSON: la URL '
+            'de la API probablemente apunta a la interfaz web. Usa la URL '
+            'de la API (ej. https://dominio/api).',
+      );
+    }
+    if (body is List<dynamic>) {
+      return body
+          .whereType<Map>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+    }
+    if (body is Map) {
+      final data = body['data'];
+      if (data is List<dynamic>) {
+        return data
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+      }
+    }
+    return const [];
+  }
+
   /// `POST /auth/login` — devuelve el access token si las credenciales son
   /// válidas, `null` si la instancia rechaza el login (4xx).
   Future<String?> login({
@@ -135,16 +221,13 @@ class KodusApiClient {
 
   /// `GET /pull-requests/executions` — lista de PRs revisados por Kody.
   Future<List<PullRequest>> fetchPullRequests({int limit = 50}) async {
-    final response = await _dio.get<List<dynamic>>(
+    final response = await _dio.get<dynamic>(
       '/pull-requests/executions',
       queryParameters: {'limit': limit},
     );
     _requireOk(response);
-    final data = response.data ?? const <dynamic>[];
-    return data
-        .whereType<Map<String, dynamic>>()
-        .map(PullRequest.fromJson)
-        .toList();
+    final records = _records(response.data);
+    return records.map(PullRequest.fromJson).toList();
   }
 
   /// `GET /pull-requests/suggestions?prUrl=…&repositoryId=…&prNumber=…` —
@@ -232,20 +315,7 @@ class KodusApiClient {
       },
     );
     _requireOk(response);
-    final body = response.data;
-    // El listado puede venir como array en raíz o envuelto en `data`.
-    final List<dynamic> list;
-    if (body is List<dynamic>) {
-      list = body;
-    } else if (body is Map<String, dynamic>) {
-      list = (body['data'] as List<dynamic>? ?? const []);
-    } else {
-      list = const [];
-    }
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(Issue.fromJson)
-        .toList();
+    return _records(response.data).map(Issue.fromJson).toList();
   }
 
   /// `GET /organization-parameters/find-by-key?key=…` — parámetro de
@@ -394,19 +464,7 @@ class KodusApiClient {
       queryParameters: {'limit': '$limit'},
     );
     _requireOk(response);
-    final body = response.data;
-    final List<dynamic> list;
-    if (body is List<dynamic>) {
-      list = body;
-    } else if (body is Map<String, dynamic>) {
-      list = (body['data'] as List<dynamic>? ?? const []);
-    } else {
-      list = const [];
-    }
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(SecurityScan.fromJson)
-        .toList();
+    return _records(response.data).map(SecurityScan.fromJson).toList();
   }
 
   /// `GET /team/` — equipos de la organización autenticada
@@ -414,19 +472,7 @@ class KodusApiClient {
   Future<List<Team>> fetchTeams() async {
     final response = await _dio.get<dynamic>('/team/');
     _requireOk(response);
-    final body = response.data;
-    final List<dynamic> list;
-    if (body is List<dynamic>) {
-      list = body;
-    } else if (body is Map<String, dynamic>) {
-      list = (body['data'] as List<dynamic>? ?? const []);
-    } else {
-      list = const [];
-    }
-    return list
-        .whereType<Map<String, dynamic>>()
-        .map(Team.fromJson)
-        .toList();
+    return _records(response.data).map(Team.fromJson).toList();
   }
 
   /// `GET /code-management/repositories/selected?teamId=…` — repositorios

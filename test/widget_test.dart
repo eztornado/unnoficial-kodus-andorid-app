@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kodus_mobile/core/api/kodus_api_client.dart';
@@ -202,6 +204,27 @@ void main() {
       final r = CodeRepository.fromJson({});
       expect(r.selected, isFalse);
       expect(r.name, 'Sin nombre');
+    });
+  });
+
+  group('_records / HTML en respuesta de API (bug v1.0.0)', () {
+    test('fetchPullRequests lanza error claro si la instancia devuelve HTML', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _HtmlAdapter(),
+      );
+      expect(
+        () => client.fetchPullRequests(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
     });
   });
 
@@ -732,6 +755,28 @@ void main() {
       expect(written, isNot(contains('kodus.token')));
     });
   });
+}
+
+/// Adaptador que responde con HTML (simula que la URL apunta a la web
+/// en vez de a la API — bug de la v1.0.0).
+class _HtmlAdapter implements HttpClientAdapter {
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      '<!DOCTYPE html><html><body>SPA</body></html>',
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['text/html; charset=utf-8'],
+      },
+    );
+  }
 }
 
 class FakeSecureStorage extends FlutterSecureStorage {

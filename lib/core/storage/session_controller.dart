@@ -12,6 +12,7 @@ class SessionState {
   const SessionState({
     this.baseUrl,
     this.token,
+    this.apiBaseUrl,
     this.organizationId,
     this.initialized = false,
   });
@@ -20,6 +21,10 @@ class SessionState {
   /// `https://kodus.midominio.com`.
   final String? baseUrl;
   final String? token;
+
+  /// URL de la API detectada en onboarding (si difiere de la web, ej.
+  /// `https://dominio/api`). Null → usa [baseUrl].
+  final String? apiBaseUrl;
 
   /// Id de organización decodificado del JWT (cockpit/usage).
   final String? organizationId;
@@ -32,12 +37,14 @@ class SessionState {
   SessionState copyWith({
     String? baseUrl,
     String? token,
+    String? apiBaseUrl,
     String? organizationId,
     bool? initialized,
   }) {
     return SessionState(
       baseUrl: baseUrl ?? this.baseUrl,
       token: token ?? this.token,
+      apiBaseUrl: apiBaseUrl ?? this.apiBaseUrl,
       organizationId: organizationId ?? this.organizationId,
       initialized: initialized ?? this.initialized,
     );
@@ -54,22 +61,29 @@ class SessionController extends StateNotifier<SessionState> {
   Future<void> restore() async {
     final baseUrl = await _store.readBaseUrl();
     final token = await _store.readToken();
+    final apiBaseUrl = await _store.readApiBaseUrl();
     final organizationId = await _store.readOrganizationId();
     state = SessionState(
       baseUrl: baseUrl,
       token: token,
+      apiBaseUrl: apiBaseUrl,
       organizationId: organizationId,
       initialized: true,
     );
   }
 
   /// Guarda la configuración de la instancia y marca la sesión como activa.
-  Future<void> signIn({required String baseUrl, required String token}) async {
-    await _store.save(baseUrl: baseUrl, token: token);
+  Future<void> signIn({
+    required String baseUrl,
+    required String token,
+    String? apiBaseUrl,
+  }) async {
+    await _store.save(baseUrl: baseUrl, token: token, apiBaseUrl: apiBaseUrl);
     final organizationId = await _store.readOrganizationId();
     state = state.copyWith(
       baseUrl: baseUrl,
       token: token,
+      apiBaseUrl: apiBaseUrl,
       organizationId: organizationId,
       initialized: true,
     );
@@ -81,6 +95,7 @@ class SessionController extends StateNotifier<SessionState> {
     state = SessionState(
       baseUrl: null,
       token: null,
+      apiBaseUrl: null,
       organizationId: null,
       initialized: true,
     );
@@ -92,9 +107,10 @@ final sessionProvider = StateNotifierProvider<SessionController, SessionState>(
 );
 
 /// Cliente API asociado a la sesión activa (`null` si no hay sesión).
+/// Usa la URL de la API detectada en onboarding si difiere de la web.
 final apiClientProvider = Provider<KodusApiClient?>((ref) {
   final session = ref.watch(sessionProvider);
-  final baseUrl = session.baseUrl;
+  final baseUrl = session.apiBaseUrl ?? session.baseUrl;
   final token = session.token;
   if (baseUrl == null || token == null) return null;
   return KodusApiClient(baseUrl: baseUrl, token: token);
