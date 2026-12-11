@@ -48,15 +48,16 @@ En HITO 1 se exige: conexión + PRs completos + notificaciones. El resto puede e
 
 ## 5. Notificaciones nativas
 
-Dado que una instancia self-hosted no suele ofrecer push, la estrategia base es **polling**:
+Dado que una instancia self-hosted no suele ofrecer push, la estrategia implementada es **polling**:
 
-- `WorkManager` (Android) / `BGTaskScheduler` (iOS) consulta la API cada N minutos (configurable, con saneamiento según límites del SO).
-- Diff del estado de PRs contra la última instantánea persistida localmente.
-- Se notifica cuando: (a) aparece un PR nuevo en un repositorio vigilado, (b) un PR vigilado cambia de estado (nueva review, cambios solicitados, mergeado, cerrado).
-- Notificaciones agrupadas por repositorio, con deep-link al detalle del PR en la app.
-- Permisos: `POST_NOTIFICATIONS` en Android 13+, `UNUserNotificationCenter` en iOS.
-- Suscripciones por repositorio y por tipo de evento (silenciar repos/ruido).
-- Se evaluará un modo webhook opcional para instancias que puedan emitir eventos push.
+- `WorkManager` (Android) / `BGTaskScheduler` (iOS) consulta la API cada N minutos (15/30/60/240, configurable en Ajustes).
+- Diff del estado de PRs (`lib/notifications/pr_changes.dart`) contra la última instantánea persistida en `shared_preferences` (`PRSnapshotStore`).
+- Se notifica cuando: (a) aparece un PR nuevo en un repositorio vigilado, (b) un PR vigilado cambia de estado.
+- Notificaciones agrupadas con resumen estilo inbox en Android (canal `kodus_prs`), vía `flutter_local_notifications`.
+- Permisos: `POST_NOTIFICATIONS` en Android 13+ (solicitado al activar) y `UNUserNotificationCenter` en iOS (`BGTaskSchedulerPermittedIdentifiers` ya configurado en Info.plist).
+- Suscripciones por repositorio: "Repositorios vigilados" en Ajustes permite silenciar repos concretos.
+- Comprobación manual inmediata desde Ajustes ("Comprobar ahora").
+- Pendiente: deep-link al detalle del PR (requiere pantalla de detalle, hito siguiente) y modo webhook opcional.
 
 ## 6. Criterios de aceptación
 

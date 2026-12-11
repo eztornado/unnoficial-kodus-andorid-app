@@ -16,7 +16,7 @@ Kodus no dispone de aplicación nativa móvil. Este proyecto busca portar la exp
 
 | Hito | Descripción | Estado |
 |------|-------------|--------|
-| [HITO 1](https://github.com/eztornado/unnoficial-kodus-andorid-app/issues/1) | Conexión self-hosted, paridad con panel web y notificaciones nativas de PRs | 🚧 Definido |
+| [HITO 1](https://github.com/eztornado/unnoficial-kodus-andorid-app/issues/1) | Conexión self-hosted, paridad con panel web y notificaciones nativas de PRs | 🚧 En desarrollo |
 
 ## Estado actual
 
@@ -35,6 +35,10 @@ flutter build apk      # build release de Android
 ```
 
 La primera vez que abras la app se mostrará el onboarding: introduce la URL de tu instancia self-hosted (ej. `https://kodus.midominio.com`) y un token de API. El token se guarda cifrado en el dispositivo.
+
+### Notificaciones de PRs
+
+Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en background (WorkManager en Android, BGTaskScheduler en iOS) cada 15/30/60 min o 4 h y notifica PRs nuevos y cambios de estado (abierto → mergeado, cambios solicitados…). Puedes silenciar repositorios concretos y comprobar manualmente con "Comprobar ahora". En Android se solicita el permiso `POST_NOTIFICATIONS` al activar; en iOS respeta Background App Refresh.
 
 ## CI
 
