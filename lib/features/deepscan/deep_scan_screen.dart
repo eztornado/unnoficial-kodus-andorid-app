@@ -19,6 +19,12 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
   void initState() {
     super.initState();
     _scans = _load();
+    // Recarga reactiva: si la sesión se restaura tarde (restore/signIn),
+    // el cambio del cliente dispara la carga sin pull-to-refresh
+    // (propuesta de Kody, PR #13). listenManual se cierra al desmontar.
+    ref.listenManual(apiClientProvider, (previous, next) {
+      if (!identical(previous, next)) _reload();
+    });
   }
 
   Future<List<SecurityScan>?> _load() {
