@@ -351,13 +351,20 @@ class KodusApiClient {
       rethrow;
     }
     if (response.statusCode != null && response.statusCode! < 300) {
-      final data = _jsonObject(
+      // Tolerante al wrapper ApiResponseBaseDto: el API envuelve el
+      // accessToken/refreshToken en `data` (verificado en 2.2.13: 201 con
+      // 944 B), aunque en algunas versiones puede venir en la raíz.
+      final body = _jsonObject(
         response.data ?? const {},
         path: '/auth/login',
       );
-      return data['accessToken']?.toString() ??
-          data['access_token']?.toString() ??
-          data['token']?.toString();
+      final payload = _payload(body);
+      return payload['accessToken']?.toString() ??
+          payload['access_token']?.toString() ??
+          payload['token']?.toString() ??
+          body['accessToken']?.toString() ??
+          body['access_token']?.toString() ??
+          body['token']?.toString();
     }
     return null;
   }
