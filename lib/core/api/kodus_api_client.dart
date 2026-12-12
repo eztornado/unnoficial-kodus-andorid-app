@@ -154,49 +154,57 @@ class KodusApiClient {
   }) async {
     final normalized = normalizeBaseUrl(baseUrl);
     var redirectedToWebLogin = false;
-    for (final path in _apiCandidatePaths) {
-      final candidate = '$normalized$path';
-      final client = KodusApiClient(baseUrl: candidate, token: token);
-      try {
-        // Sin seguir redirecciones: si el proxy manda el API al login del
-        // panel web (307 → /sign-in) se detecta aquí en vez de descargar
-        // HTML y fallar con un TypeError opaco (depuración self-hosted).
-        final response = await client._dio.get<dynamic>(
-          '/organization/name',
-          options: Options(
-            validateStatus: (s) => s != null && s < 500,
-            followRedirects: false,
-            maxRedirects: 0,
-          ),
-        );
-        final status = response.statusCode ?? 0;
-        if (status >= 300 && status < 400) {
-          // dio no expone Headers.locationHeader: literal 'location'.
-          final location = response.headers.value('location') ?? '';
-          if (_looksLikeWebLoginRedirect(location)) {
-            redirectedToWebLogin = true;
+    // Si el usuario añadió '/api' al final y el proxy no lo espera (API en
+    // la raíz del host, caso kodus-api.dominio.com), se prueba también la
+    // base sin el sufijo (review Kody, PR #20).
+    final bases = <String>[normalized];
+    final stripped = normalized.replaceFirst(RegExp(r'/api$'), '');
+    if (stripped.isNotEmpty && stripped != normalized) bases.add(stripped);
+    for (final base in bases) {
+      for (final path in _apiCandidatePaths) {
+        final candidate = '$base$path';
+        final client = KodusApiClient(baseUrl: candidate, token: token);
+        try {
+          // Sin seguir redirecciones: si el proxy manda el API al login del
+          // panel web (307 → /sign-in) se detecta aquí en vez de descargar
+          // HTML y fallar con un TypeError opaco (depuración self-hosted).
+          final response = await client._dio.get<dynamic>(
+            '/organization/name',
+            options: Options(
+              validateStatus: (s) => s != null && s < 500,
+              followRedirects: false,
+              maxRedirects: 0,
+            ),
+          );
+          final status = response.statusCode ?? 0;
+          if (status >= 300 && status < 400) {
+            // dio no expone Headers.locationHeader: literal 'location'.
+            final location = response.headers.value('location') ?? '';
+            if (_looksLikeWebLoginRedirect(location)) {
+              redirectedToWebLogin = true;
+            }
+            continue; // siguiente candidato.
           }
-          continue; // siguiente candidato.
+          // Endpoint ligero y autenticado: basta con que responda JSON.
+          final contentType =
+              response.headers.value(Headers.contentTypeHeader) ?? '';
+          if (contentType.contains('application/json')) {
+            return ApiProbeResult(apiBase: candidate);
+          }
+        } on DioException catch (e) {
+          final status = e.response?.statusCode;
+          final contentType =
+              e.response?.headers.value(Headers.contentTypeHeader) ?? '';
+          if ((status == 401 || status == 403) &&
+              contentType.contains('application/json')) {
+            // API encontrada; token inválido.
+            return ApiProbeResult(apiBase: candidate);
+          }
+          // Otros errores: siguiente candidato.
+        } catch (_) {
+          // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
+          // candidato, no abortar el resto (review Kody, PR #18).
         }
-        // Endpoint ligero y autenticado: basta con que responda JSON.
-        final contentType =
-            response.headers.value(Headers.contentTypeHeader) ?? '';
-        if (contentType.contains('application/json')) {
-          return ApiProbeResult(apiBase: candidate);
-        }
-      } on DioException catch (e) {
-        final status = e.response?.statusCode;
-        final contentType =
-            e.response?.headers.value(Headers.contentTypeHeader) ?? '';
-        if ((status == 401 || status == 403) &&
-            contentType.contains('application/json')) {
-          // API encontrada; token inválido.
-          return ApiProbeResult(apiBase: candidate);
-        }
-        // Otros errores: siguiente candidato.
-      } catch (_) {
-        // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
-        // candidato, no abortar el resto (review Kody, PR #18).
       }
     }
     return ApiProbeResult(

@@ -354,6 +354,27 @@ void main() {
       expect(result.redirectedToWebLogin, isFalse);
       await server.close(force: true);
     });
+
+    test('prueba la raíz del host si el usuario añadió /api de más', () async {
+      // Caso kodus-api.reigreengroup.com: el API vive en la raíz del host
+      // y el usuario configuró .../api → todas las rutas 404ean hasta que
+      // el probe prueba la base sin el sufijo.
+      final server = await _startServer((request) async {
+        final exists = request.uri.path == '/organization/name';
+        request.response.statusCode = exists ? 401 : 404;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({'message': exists ? 'Unauthorized' : 'Cannot GET'}),
+        );
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}/api',
+        token: 'tok',
+      );
+      expect(result.apiBase, 'http://127.0.0.1:${server.port}');
+      await server.close(force: true);
+    });
   });
 
   group('KodyRule y LibraryRule (parseo tolerante)', () {
