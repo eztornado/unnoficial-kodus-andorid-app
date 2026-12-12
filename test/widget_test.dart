@@ -241,6 +241,20 @@ void main() {
       );
     });
 
+    test('login extrae accessToken del wrapper data (respuesta 2.2.13)',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio()..httpClientAdapter = _JsonMapAdapter({
+          'data': {'accessToken': 'jwt-wrapped', 'refreshToken': 'rt'},
+        }),
+      );
+      expect(
+        await client.login(email: 'a@b.c', password: 'p'),
+        'jwt-wrapped',
+      );
+    });
+
     test('login devuelve null cuando la instancia rechaza las credenciales',
         () async {
       final client = KodusApiClient(
