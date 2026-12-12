@@ -436,6 +436,45 @@ class KodusApiClient {
     return records.map(PullRequest.fromJson).toList();
   }
 
+  /// `GET /pull-requests/executions/totals` + `/summary` — los chips del
+  /// panel de PRs (total de ejecuciones/PRs y los contadores diarios).
+  Future<PullRequestStats> fetchPullRequestStats({
+    required String teamId,
+  }) async {
+    final totalsRes = await _dio.get<Map<String, dynamic>>(
+      '/pull-requests/executions/totals',
+      queryParameters: {'teamId': teamId},
+    );
+    _requireOk(totalsRes);
+    final summaryRes = await _dio.get<Map<String, dynamic>>(
+      '/pull-requests/executions/summary',
+      queryParameters: {'teamId': teamId},
+    );
+    _requireOk(summaryRes);
+
+    final totals = _payload(totalsRes.data ?? const {});
+    final summary = _payload(summaryRes.data ?? const {});
+    int readInt(Map m, String k) =>
+        (m[k] is num) ? (m[k] as num).toInt() : 0;
+
+    return PullRequestStats(
+      totalExecutions: readInt(totals, 'totalItems'),
+      distinctPrs: readInt(totals, 'distinctPrTotal'),
+      reviewedToday: readInt(summary, 'reviewedToday'),
+      needsAttention: readInt(summary, 'needsAttention'),
+      erroredToday: readInt(summary, 'erroredToday'),
+      awaitingReview: readInt(summary, 'awaitingReview'),
+    );
+  }
+
+  /// Stats de PRs resolviendo el primer equipo de la organización
+  /// (el executions del 2.2.13 necesita teamId — depuración kodus-api…).
+  Future<PullRequestStats> fetchPullRequestStatsForOrg() async {
+    final teams = await fetchTeams();
+    if (teams.isEmpty) return const PullRequestStats();
+    return fetchPullRequestStats(teamId: teams.first.id);
+  }
+
   /// `GET /pull-requests/suggestions?prUrl=…&repositoryId=…&prNumber=…` —
   /// sugerencias de review agrupadas por fichero y a nivel de PR
   /// (PullRequestSuggestionsResponseDto).

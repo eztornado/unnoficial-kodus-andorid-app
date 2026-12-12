@@ -953,6 +953,26 @@ void main() {
       'openedAt': '2026-12-01T10:00:00.000Z',
       'updatedAt': '2026-12-12T13:38:51.203Z',
       'url': 'https://github.com/eztornado/EZMusicProduction/pull/13',
+      'headBranchRef': 'eztornado/depuracion-conexion-api-selfhosted',
+      'reviewMode': 'balanced',
+      'suggestionsCount': {
+        'sent': 7,
+        'filtered': 0,
+        'failed': 0,
+        'replaced': 0,
+        'unresolved': 1,
+        'unresolvedBySeverity': {
+          'critical': 0,
+          'high': 1,
+          'medium': 0,
+          'low': 0,
+        },
+      },
+      'codeReviewTimeline': [
+        {'uuid': 't1', 'status': 'success'},
+        {'uuid': 't2', 'status': 'success'},
+      ],
+      'automationExecution': {'status': 'success', 'errorMessage': null},
     };
 
     test('PullRequest.fromJson mapea el shape de execution 2.2.13', () {
@@ -966,6 +986,13 @@ void main() {
       expect(pr.author, 'eztornado');
       expect(pr.url, contains('/pull/13'));
       expect(pr.updatedAt, DateTime.utc(2026, 12, 12, 13, 38, 51, 203));
+      expect(pr.suggestionsSent, 7);
+      expect(pr.suggestionsUnresolved, 1);
+      expect(pr.reviewsCount, 2);
+      expect(pr.reviewMode, 'balanced');
+      expect(pr.headBranchRef, 'eztornado/depuracion-conexion-api-selfhosted');
+      expect(pr.openedAt, DateTime.utc(2026, 12, 1, 10));
+      expect(pr.runStatus, 'success');
     });
 
     test('merged=true → merged; closedAt → closed', () {
