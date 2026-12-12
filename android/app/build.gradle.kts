@@ -56,6 +56,16 @@ android {
     }
 
     signingConfigs {
+        // Keystore debug VERSIONADO (android/app/debug.keystore, credenciales
+        // estándar de debug de Android): local y CI firman igual, así que los
+        // APK debug de CI se actualizan con `adb install -r` sin desinstalar
+        // (depuración: cada runner de Actions generaba uno distinto).
+        getByName("debug") {
+            storeFile = file("debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
         create("release") {
             if (keystorePropertiesFile.exists()) {
                 storeFile = file(keystoreProperties["storeFile"] as String)
