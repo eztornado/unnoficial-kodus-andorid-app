@@ -41,11 +41,12 @@ class PullRequest {
     }
 
     final id =
-        pick(['id', 'uuid', 'pullRequestUuid', '_id']).isNotEmpty
-            ? pick(['id', 'uuid', 'pullRequestUuid', '_id'])
-            : pick(['number', 'pullNumber']);
+        pick(['id', 'uuid', 'prId', 'pullRequestUuid', '_id']).isNotEmpty
+            ? pick(['id', 'uuid', 'prId', 'pullRequestUuid', '_id'])
+            : pick(['number', 'pullNumber', 'prNumber']);
 
-    final numberValue = json['number'] ?? json['pullNumber'];
+    final numberValue =
+        json['number'] ?? json['pullNumber'] ?? json['prNumber'];
     final number = numberValue is int
         ? numberValue
         : int.tryParse(numberValue?.toString() ?? '');
@@ -64,18 +65,42 @@ class PullRequest {
         ? null
         : DateTime.tryParse(updatedRaw.toString());
 
+    // El estado del PR: en los executions del API 2.2.13 llega `merged`
+    // (bool), `closedAt` (ISO) y `status` (estado del run de review, no del
+    // PR) — prioridad: merged > closed > lo que traiga `status`/`state`.
+    String state;
+    if (json['merged'] == true) {
+      state = 'merged';
+    } else if (json['closedAt'] != null || json['closed_at'] != null) {
+      state = 'closed';
+    } else {
+      state = (pick(['state', 'status', 'prState', 'reviewStatus'])).isEmpty
+          ? 'unknown'
+          : pick(['state', 'status', 'prState', 'reviewStatus']);
+    }
+
+    // El autor puede llegar como objeto {username, name, id} en los
+    // executions del API (PR #25) o como string plano.
+    final authorRaw = json['author'] ?? json['user'];
+    String author = '';
+    if (authorRaw is Map<String, dynamic>) {
+      author =
+          (authorRaw['username'] ?? authorRaw['name'] ?? authorRaw['id'] ?? '')
+              .toString();
+    } else if (authorRaw != null) {
+      author = authorRaw.toString();
+    }
+
     return PullRequest(
       id: id.isEmpty ? 'unknown' : id,
       title: pick(['title', 'pullRequestTitle', 'name']),
       repository: repository,
       repositoryId: repositoryId,
-      state: (pick(['state', 'status', 'reviewStatus'])).isEmpty
-          ? 'unknown'
-          : pick(['state', 'status', 'reviewStatus']),
+      state: state.isEmpty ? 'unknown' : state,
       number: number,
-      author: pick(['author', 'user', 'createdBy']),
+      author: author,
       updatedAt: updatedAt,
-      url: pick(['url', 'htmlUrl', 'html_url']),
+      url: pick(['url', 'prUrl', 'htmlUrl', 'html_url']),
     );
   }
 

@@ -280,6 +280,17 @@ class KodusApiClient {
             .map((e) => Map<String, dynamic>.from(e))
             .toList();
       }
+      // API 2.2.13: los executions van doble-envueltos:
+      // {data: {data: [items], pagination}} (depuración kodus-api…).
+      if (data is Map) {
+        final inner = data['data'];
+        if (inner is List<dynamic>) {
+          return inner
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList();
+        }
+      }
     }
     return const [];
   }
@@ -383,8 +394,37 @@ class KodusApiClient {
     }
   }
 
-  /// `GET /pull-requests/executions` — lista de PRs revisados por Kody.
+  /// `GET /pull-requests/executions?teamId=…` — ejecuciones de review por PR.
+  ///
+  /// El API 2.2.13 filtra por EQUIPO: sin `teamId` devuelve siempre vacío
+  /// (verificado en producción: 0 items sin teamId, 50 con él; la web pasa
+  /// el teamId del panel). Se consultan los equipos de la organización y se
+  /// fusionan resultados hasta el límite; si no hay equipos o falla la
+  /// consulta, se reintenta la query simple por compatibilidad con
+  /// versiones antiguas del API.
   Future<List<PullRequest>> fetchPullRequests({int limit = 50}) async {
+    List<Team> teams;
+    try {
+      teams = await fetchTeams();
+    } catch (_) {
+      teams = const [];
+    }
+
+    final all = <PullRequest>[];
+    if (teams.isNotEmpty) {
+      for (final team in teams) {
+        final response = await _dio.get<dynamic>(
+          '/pull-requests/executions',
+          queryParameters: {'teamId': team.id, 'limit': limit},
+        );
+        _requireOk(response);
+        all.addAll(_records(response.data).map(PullRequest.fromJson));
+        if (all.length >= limit) break;
+      }
+      return all.take(limit).toList();
+    }
+
+    // Compatibilidad: API antiguo sin filtro de equipo.
     final response = await _dio.get<dynamic>(
       '/pull-requests/executions',
       queryParameters: {'limit': limit},

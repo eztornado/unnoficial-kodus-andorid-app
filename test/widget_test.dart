@@ -940,6 +940,118 @@ void main() {
     });
   });
 
+  group('PRs: executions 2.2.13 (doble data + teamId)', () {
+    final executionItem = <String, dynamic>{
+      'prId': 'exec-1',
+      'prNumber': 13,
+      'title': 'Brain 2.0',
+      'status': 'open',
+      'merged': false,
+      'repositoryName': 'EZMusicProduction',
+      'repositoryId': 'repo-1',
+      'author': {'id': '65394541', 'username': 'eztornado', 'name': ''},
+      'openedAt': '2026-12-01T10:00:00.000Z',
+      'updatedAt': '2026-12-12T13:38:51.203Z',
+      'url': 'https://github.com/eztornado/EZMusicProduction/pull/13',
+    };
+
+    test('PullRequest.fromJson mapea el shape de execution 2.2.13', () {
+      final pr = PullRequest.fromJson(executionItem);
+      expect(pr.id, 'exec-1');
+      expect(pr.number, 13);
+      expect(pr.title, 'Brain 2.0');
+      expect(pr.state, 'open');
+      expect(pr.repository, 'EZMusicProduction');
+      expect(pr.repositoryId, 'repo-1');
+      expect(pr.author, 'eztornado');
+      expect(pr.url, contains('/pull/13'));
+      expect(pr.updatedAt, DateTime.utc(2026, 12, 12, 13, 38, 51));
+    });
+
+    test('merged=true → merged; closedAt → closed', () {
+      expect(
+        PullRequest.fromJson({...executionItem, 'merged': true}).state,
+        'merged',
+      );
+      expect(
+        PullRequest.fromJson({
+          ...executionItem,
+          'closedAt': '2026-12-10T00:00:00.000Z',
+        }).state,
+        'closed',
+      );
+    });
+
+    test('fetchPullRequests consulta por teamId y parsea el doble data',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _RouteAdapter({
+            '/team/': ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'uuid': 'team-1', 'name': 'Admin - team'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+            '/pull-requests/executions': ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [executionItem],
+                  'pagination': {'totalItems': 1},
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+      expect(prs.single.id, 'exec-1');
+      expect(prs.single.repository, 'EZMusicProduction');
+    });
+
+    test('fetchPullRequests sin equipos hace la query simple', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _RouteAdapter({
+            '/team/': ResponseBody.fromString(
+              jsonEncode({'data': []}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+            '/pull-requests/executions': ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'id': 'legacy-1', 'title': 'PR legacy', 'state': 'open'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+      expect(prs.single.id, 'legacy-1');
+    });
+  });
+
   group('SessionController', () {
     late Map<String, String> written;
     late CredentialsStore store;
@@ -990,6 +1102,34 @@ class _HtmlAdapter implements HttpClientAdapter {
       200,
       headers: {
         Headers.contentTypeHeader: ['text/html; charset=utf-8'],
+      },
+    );
+  }
+}
+
+/// Adaptador que enruta por path (para probar flujos con varias llamadas:
+/// /team/ + /pull-requests/executions, etc.).
+class _RouteAdapter implements HttpClientAdapter {
+  _RouteAdapter(this.routes);
+
+  final Map<String, ResponseBody> routes;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final match = routes[options.uri.path];
+    if (match != null) return match;
+    return ResponseBody.fromString(
+      jsonEncode({'message': 'Not Found'}),
+      404,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
       },
     );
   }
