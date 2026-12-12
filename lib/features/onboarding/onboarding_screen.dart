@@ -42,12 +42,27 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       // de error si el probe falla.
       final client = KodusApiClient(baseUrl: baseUrl, token: token);
       final pingStatus = await client.ping().catchError((Object _) => 0);
-      final apiBase = await KodusApiClient.probeApiBase(
+      final probe = await KodusApiClient.probeApiBase(
         baseUrl: baseUrl,
         token: token,
       );
+      final apiBase = probe.apiBase;
       if (apiBase == null) {
-        // El probe falló: traduce el ping a un mensaje accionable.
+        // El probe falló: traduce el diagnóstico a un mensaje accionable.
+        if (probe.redirectedToWebLogin) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Tu instancia redirige el API al login del panel web '
+                '(Auth.js), así que la app nunca puede autenticarse con su '
+                'token. En Kodus self-hosted el API (NestJS) corre aparte '
+                'del web: expónlo en tu proxy (ej. https://dominio/api → '
+                'api:3001) sin la sesión del panel y reintenta.',
+              ),
+            ),
+          );
+          return;
+        }
         if (pingStatus == 401 || pingStatus == 403) {
           messenger.showSnackBar(
             const SnackBar(

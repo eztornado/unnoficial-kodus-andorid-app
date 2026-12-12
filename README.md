@@ -36,6 +36,13 @@ flutter build apk      # build release de Android
 
 La primera vez que abras la app se mostrará el onboarding: introduce la URL de tu instancia self-hosted (ej. `https://kodus.midominio.com`) y un token de API. El token se guarda cifrado en el dispositivo.
 
+### Solución de problemas de conexión
+
+En Kodus self-hosted el **API (NestJS) y el panel web (Next.js) son servicios distintos**: el web suele estar publicado en el 443 con sesión de navegador (Auth.js), y el API corre en otro contenedor/puerto (típicamente `3001`, publicado como `3331` en `docker-compose.prod.yml`). Errores frecuentes:
+
+- *"Tu instancia redirige el API al login del panel web (Auth.js)"*: tu proxy manda las peticiones del API al panel, que responde con la página de login en HTML; el token Bearer de la app nunca pasa. Solución: enruta el API en tu reverse proxy (p. ej. `https://dominio/api → api:3001`, o un subdominio `api.dominio`) **sin** pasar por el middleware de sesión del web, y usa esa URL en el onboarding.
+- *"La instancia devolvió HTML … en vez de JSON"*: la URL configurada apunta a la interfaz web y no al API; revisa la ruta/puerto del API.
+
 ### Notificaciones de PRs
 
 Desde **Ajustes → Notificaciones** activa las alertas: la app sondea la API en background (WorkManager en Android, BGTaskScheduler en iOS) cada 15/30/60 min o 4 h y notifica PRs nuevos y cambios de estado (abierto → mergeado, cambios solicitados…). **Al tocar una notificación se abre el detalle del PR** con las sugerencias de review de Kody agrupadas por severidad y archivo. Puedes silenciar repositorios concretos y comprobar manualmente con "Comprobar ahora". En Android se solicita el permiso `POST_NOTIFICATIONS` al activar; en iOS respeta Background App Refresh.

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -225,6 +226,154 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('cuerpo no-JSON en endpoints de objeto (bug Cockpit self-hosted)', () {
+    test('fetchOrganizationName acepta un string JSON pelado', () async {
+      // Variante del ApiStringResponseDto observada en self-hosted.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _JsonStringAdapter('Equipo Reigreen'),
+      );
+      expect(await client.fetchOrganizationName(), 'Equipo Reigreen');
+    });
+
+    test('fetchOrganizationName acepta text/plain si no es HTML', () async {
+      // review Kody PR #20: solo se descarta el string si parece HTML.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _JsonStringAdapter(
+            'Reigreen Group',
+            'text/plain; charset=utf-8',
+          ),
+      );
+      expect(await client.fetchOrganizationName(), 'Reigreen Group');
+    });
+
+    test('fetchOrganizationName con HTML lanza error accionable, no TypeError',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _HtmlAdapter(),
+      );
+      expect(
+        () => client.fetchOrganizationName(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
+    });
+
+    test('fetchUsageOverview con HTML lanza error accionable', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _HtmlAdapter(),
+      );
+      expect(
+        () => client.fetchUsageOverview(
+          startDate: '2026-11-12',
+          endDate: '2026-12-12',
+        ),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('probeApiBase (onboarding self-hosted tras proxy)', () {
+    test('detecta la redirección del proxy al login del panel web', () async {
+      // Caso kodus.reigreengroup.com: Auth.js manda TODO al /sign-in del
+      // panel y el Bearer de la app nunca pasa.
+      final server = await _startServer((request) async {
+        request.response.statusCode = 307;
+        request.response.headers.set(HttpHeaders.locationHeader, '/sign-in');
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, isNull);
+      expect(result.redirectedToWebLogin, isTrue);
+      await server.close(force: true);
+    });
+
+    test('no marca como login web una redirección a una ruta del propio API',
+        () async {
+      // review Kody PR #20: '/auth/login' es una ruta del API (o un
+      // redirect por trailing-slash), no del panel web.
+      final server = await _startServer((request) async {
+        request.response.statusCode = 307;
+        request.response.headers.set(HttpHeaders.locationHeader, '/auth/login');
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, isNull);
+      expect(result.redirectedToWebLogin, isFalse);
+      await server.close(force: true);
+    });
+
+    test('encuentra el API bajo /api cuando responde JSON', () async {
+      final server = await _startServer((request) async {
+        if (request.uri.path == '/api/organization/name') {
+          request.response.statusCode = 200;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'data': 'org'}));
+          await request.response.close();
+        } else {
+          // La raíz es el panel web: HTML sin JSON.
+          request.response.statusCode = 200;
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('<!DOCTYPE html><html></html>');
+          await request.response.close();
+        }
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, 'http://127.0.0.1:${server.port}/api');
+      expect(result.redirectedToWebLogin, isFalse);
+      await server.close(force: true);
+    });
+
+    test('prueba la raíz del host si el usuario añadió /api de más', () async {
+      // Caso kodus-api.reigreengroup.com: el API vive en la raíz del host
+      // y el usuario configuró .../api → todas las rutas 404ean hasta que
+      // el probe prueba la base sin el sufijo.
+      final server = await _startServer((request) async {
+        final exists = request.uri.path == '/organization/name';
+        request.response.statusCode = exists ? 401 : 404;
+        request.response.headers.contentType = ContentType.json;
+        request.response.write(
+          jsonEncode({'message': exists ? 'Unauthorized' : 'Cannot GET'}),
+        );
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}/api',
+        token: 'tok',
+      );
+      expect(result.apiBase, 'http://127.0.0.1:${server.port}');
+      await server.close(force: true);
     });
   });
 
@@ -777,6 +926,51 @@ class _HtmlAdapter implements HttpClientAdapter {
       },
     );
   }
+}
+
+/// Adaptador que devuelve un cuerpo String (JSON pelado del
+/// ApiStringResponseDto de `/organization/name`, o text/plain para
+/// probar la tolerancia de fetchOrganizationName — review Kody PR #20).
+class _JsonStringAdapter implements HttpClientAdapter {
+  _JsonStringAdapter(
+    this.value, [
+    this.contentType = 'application/json; charset=utf-8',
+  ]);
+
+  final String value;
+  final String contentType;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    // JSON solo si el content-type lo es; en text/plain el cuerpo va tal
+    // cual (dio no lo descodificará y fetchOrganizationName lo devuelve
+    // como string pelado — review Kody PR #20).
+    final body = contentType.contains('json') ? jsonEncode(value) : value;
+    return ResponseBody.fromString(
+      body,
+      200,
+      headers: {
+        Headers.contentTypeHeader: [contentType],
+      },
+    );
+  }
+}
+
+/// Servidor HTTP local para ejercitar `probeApiBase` con respuestas reales
+/// (redirecciones incluidas).
+Future<HttpServer> _startServer(
+  Future<void> Function(HttpRequest request) handler,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((request) => handler(request));
+  return server;
 }
 
 class FakeSecureStorage extends FlutterSecureStorage {
