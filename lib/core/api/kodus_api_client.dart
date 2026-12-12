@@ -319,10 +319,21 @@ class KodusApiClient {
     required String email,
     required String password,
   }) async {
-    final response = await _dio.post<dynamic>(
-      '/auth/login',
-      data: {'email': email, 'password': password},
-    );
+    final Response<dynamic> response;
+    try {
+      response = await _dio.post<dynamic>(
+        '/auth/login',
+        data: {'email': email, 'password': password},
+      );
+    } on DioException catch (e) {
+      // Defensiva: con clientes sin validateStatus amplio, un 4xx llega
+      // como excepción. Credenciales rechazadas → null (el onboarding
+      // muestra 'Credenciales incorrectas'); otros errores se re-lanzan
+      // (review Kody, PR #21).
+      final status = e.response?.statusCode ?? 0;
+      if (status >= 400 && status < 500) return null;
+      rethrow;
+    }
     if (response.statusCode != null && response.statusCode! < 300) {
       final data = _jsonObject(
         response.data ?? const {},

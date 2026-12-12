@@ -245,6 +245,25 @@ void main() {
         () async {
       final client = KodusApiClient(
         baseUrl: 'https://kodus.local',
+        dio: Dio(
+          // Misma política que el cliente normal: los 4xx llegan como
+          // respuesta, no como excepción.
+          BaseOptions(
+            validateStatus: (status) => status != null && status < 500,
+          ),
+        )..httpClientAdapter = _JsonMapAdapter(
+            {'statusCode': 401, 'message': 'api.users.unauthorized'},
+            401,
+          ),
+      );
+      expect(await client.login(email: 'a@b.c', password: 'bad'), isNull);
+    });
+
+    test('login con Dio estricto también devuelve null en 401', () async {
+      // Defensiva: aunque el validateStatus sea el de por defecto, login
+      // traduce los 4xx en null en vez de propagar la excepción.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
         dio: Dio()..httpClientAdapter = _JsonMapAdapter(
           {'statusCode': 401, 'message': 'api.users.unauthorized'},
           401,
