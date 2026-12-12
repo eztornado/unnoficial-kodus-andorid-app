@@ -1052,6 +1052,149 @@ void main() {
     });
   });
 
+    test('el status del run de review no se usa como estado del PR', () {
+      // review Kody PR #25: 'status' en executions es el estado del run
+      // (success/failed…), no del PR → no debe mapearse a state.
+      final pr = PullRequest.fromJson({...executionItem, 'status': 'success'});
+      expect(pr.state, 'unknown');
+      expect(
+        PullRequest.fromJson({
+          ...executionItem,
+          'state': 'open',
+          'status': 'success',
+        }).state,
+        'open',
+      );
+    });
+
+    test('un equipo que falla no rompe el resto de equipos', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 'team-roto', 'name': 'Roto'},
+                    {'uuid': 'team-bueno', 'name': 'Bueno'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            if (options.queryParameters['teamId'] == 'team-roto') {
+              return ResponseBody.fromString(
+                jsonEncode({'message': 'boom'}),
+                500,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [
+                    {...executionItem, 'prId': 'exec-2'},
+                  ],
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs.map((p) => p.id), contains('exec-2'));
+    });
+
+    test('deduplica PRs cuando el API ignora teamId', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 't1', 'name': 'A'},
+                    {'uuid': 't2', 'name': 'B'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [executionItem],
+                  'pagination': {'totalItems': 1},
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+    });
+
+    test('omite equipos con id unknown y usa la query simple', () async {
+      var simpleQueryUsed = false;
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 'unknown', 'name': 'Fantasma'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            if (options.uri.path == '/pull-requests/executions') {
+              simpleQueryUsed = !options.queryParameters.containsKey('teamId');
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'id': 'legacy-2', 'title': 'Legacy', 'state': 'open'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs.single.id, 'legacy-2');
+      expect(simpleQueryUsed, isTrue);
+    });
+  });
+
   group('SessionController', () {
     late Map<String, String> written;
     late CredentialsStore store;
@@ -1133,6 +1276,23 @@ class _RouteAdapter implements HttpClientAdapter {
       },
     );
   }
+}
+
+/// Adaptador con handler programable (permite distinguir por query params).
+class _FnAdapter implements HttpClientAdapter {
+  _FnAdapter(this.handler);
+
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handler(options);
 }
 
 /// Adaptador que devuelve un objeto JSON con el estado indicado (para

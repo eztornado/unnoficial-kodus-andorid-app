@@ -66,17 +66,26 @@ class PullRequest {
         : DateTime.tryParse(updatedRaw.toString());
 
     // El estado del PR: en los executions del API 2.2.13 llega `merged`
-    // (bool), `closedAt` (ISO) y `status` (estado del run de review, no del
-    // PR) — prioridad: merged > closed > lo que traiga `status`/`state`.
+    // (bool), `closedAt` (ISO) y `status` — pero ese `status` es el estado
+    // del RUN de review (success/failed…), no del PR: solo se acepta como
+    // estado del PR si pertenece a los estados reales de PR (review Kody,
+    // PR #25).
     String state;
     if (json['merged'] == true) {
       state = 'merged';
     } else if (json['closedAt'] != null || json['closed_at'] != null) {
       state = 'closed';
     } else {
-      state = (pick(['state', 'status', 'prState', 'reviewStatus'])).isEmpty
-          ? 'unknown'
-          : pick(['state', 'status', 'prState', 'reviewStatus']);
+      const prStates = {'open', 'closed', 'merged'};
+      final candidate = pick(['state', 'prState']).toLowerCase();
+      final statusCandidate = pick(['status']).toLowerCase();
+      if (candidate.isNotEmpty) {
+        state = candidate;
+      } else if (prStates.contains(statusCandidate)) {
+        state = statusCandidate;
+      } else {
+        state = 'unknown';
+      }
     }
 
     // El autor puede llegar como objeto {username, name, id} en los

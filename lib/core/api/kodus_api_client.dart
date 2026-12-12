@@ -66,8 +66,17 @@ class KodusApiClient {
           requestBody: true,
           error: true,
           // logPrint por defecto usa log() de dart:developer, que NO se ve
-          // en logcat: debugPrint sí aparece como I/flutter.
-          logPrint: (object) => debugPrint(object.toString()),
+          // en logcat: debugPrint sí aparece como I/flutter. Además se
+          // redacta el password para no volcarlo en claro (review Kody,
+          // PR #25).
+          logPrint: (object) => debugPrint(
+            object
+                .toString()
+                .replaceAll(
+                  RegExp(r'("password"\s*:\s*")[^"]*(")'),
+                  r'$1***$2',
+                ),
+          ),
         ),
       );
     }
@@ -409,19 +418,37 @@ class KodusApiClient {
     } catch (_) {
       teams = const [];
     }
+    // Solo equipos con id real: Team.fromJson usa 'unknown' por defecto y
+    // repetiría teamId=unknown sin error visible (review Kody, PR #25).
+    final validTeams = teams
+        .where((t) => t.id.isNotEmpty && t.id != 'unknown')
+        .toList();
 
-    final all = <PullRequest>[];
-    if (teams.isNotEmpty) {
-      for (final team in teams) {
+    final byId = <String, PullRequest>{};
+    var anyTeamResponded = false;
+    for (final team in validTeams) {
+      final remaining = limit - byId.length;
+      if (remaining <= 0) break;
+      try {
         final response = await _dio.get<dynamic>(
           '/pull-requests/executions',
-          queryParameters: {'teamId': team.id, 'limit': limit},
+          queryParameters: {'teamId': team.id, 'limit': remaining},
         );
         _requireOk(response);
-        all.addAll(_records(response.data).map(PullRequest.fromJson));
-        if (all.length >= limit) break;
+        anyTeamResponded = true;
+        // Dedupe por id: si el API ignora teamId devolvería la misma lista
+        // global por cada equipo (review Kody, PR #25).
+        for (final pr in _records(response.data).map(PullRequest.fromJson)) {
+          byId.putIfAbsent(pr.id, () => pr);
+        }
+      } catch (_) {
+        // Un equipo que responde 4xx/5xx no debe romper el resto de
+        // equipos (review Kody, PR #25).
+        continue;
       }
-      return all.take(limit).toList();
+    }
+    if (anyTeamResponded) {
+      return byId.values.take(limit).toList();
     }
 
     // Compatibilidad: API antiguo sin filtro de equipo.
