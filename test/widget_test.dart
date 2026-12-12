@@ -230,6 +230,29 @@ void main() {
   });
 
   group('cuerpo no-JSON en endpoints de objeto (bug Cockpit self-hosted)', () {
+    test('login devuelve el accessToken con credenciales válidas', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio()..httpClientAdapter = _JsonMapAdapter({'accessToken': 'jwt-123'}),
+      );
+      expect(
+        await client.login(email: 'a@b.c', password: 'p'),
+        'jwt-123',
+      );
+    });
+
+    test('login devuelve null cuando la instancia rechaza las credenciales',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio()..httpClientAdapter = _JsonMapAdapter(
+          {'statusCode': 401, 'message': 'api.users.unauthorized'},
+          401,
+        ),
+      );
+      expect(await client.login(email: 'a@b.c', password: 'bad'), isNull);
+    });
+
     test('fetchOrganizationName acepta un string JSON pelado', () async {
       // Variante del ApiStringResponseDto observada en self-hosted.
       final client = KodusApiClient(
@@ -923,6 +946,34 @@ class _HtmlAdapter implements HttpClientAdapter {
       200,
       headers: {
         Headers.contentTypeHeader: ['text/html; charset=utf-8'],
+      },
+    );
+  }
+}
+
+/// Adaptador que devuelve un objeto JSON con el estado indicado (para
+/// probar POST /auth/login: 200 con accessToken y 401 con credenciales
+/// inválidas).
+class _JsonMapAdapter implements HttpClientAdapter {
+  _JsonMapAdapter(this.payload, [this.status = 200]);
+
+  final Map<String, dynamic> payload;
+  final int status;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(payload),
+      status,
+      headers: {
+        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
       },
     );
   }

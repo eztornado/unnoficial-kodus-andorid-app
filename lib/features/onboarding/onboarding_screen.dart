@@ -18,12 +18,17 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   final _formKey = GlobalKey<FormState>();
   final _urlController = TextEditingController();
   final _tokenController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
   bool _connecting = false;
+  bool _loginWithEmail = false;
 
   @override
   void dispose() {
     _urlController.dispose();
     _tokenController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
     super.dispose();
   }
 
@@ -33,9 +38,33 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
     setState(() => _connecting = true);
     final messenger = ScaffoldMessenger.of(context);
     final baseUrl = KodusApiClient.normalizeBaseUrl(_urlController.text);
-    final token = _tokenController.text.trim();
 
     try {
+      // En instancias self-hosted el flujo natural es POST /auth/login con
+      // email y contraseña (el JWT resultante es lo que el API espera como
+      // Bearer); el token manual queda como alternativa para quien ya lo
+      // tenga (depuración kodus-api.reigreengroup.com).
+      String token;
+      if (_loginWithEmail) {
+        final loginClient = KodusApiClient(baseUrl: baseUrl);
+        token = await loginClient.login(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+        );
+        if (token == null || token.isEmpty) {
+          messenger.showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Credenciales incorrectas para esta instancia',
+              ),
+            ),
+          );
+          return;
+        }
+      } else {
+        token = _tokenController.text.trim();
+      }
+
       // Detecta dónde vive la API (raíz o /api) ANTES de exigir nada a la
       // raíz: en instancias sin web en la raíz el ping daría 404 y bloquearía
       // el probe de /api (review Kody, PR #18). El ping solo aporta contexto
@@ -144,7 +173,8 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                   const SizedBox(height: 8),
                   Text(
                     'App no oficial para instancias self-hosted de Kodus.\n'
-                    'Introduce la URL de tu instancia y un token de API.',
+                    'Introduce la URL de tu instancia y autentícate con '
+                    'email y contraseña, o con un token de API.',
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -178,25 +208,82 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
                       return null;
                     },
                   ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _tokenController,
-                    obscureText: true,
-                    autocorrect: false,
-                    // Seguridad (review Kody, PR #2): sin sugerencias ni
-                    // autocompletado para que el teclado no memorice el token.
-                    enableSuggestions: false,
-                    keyboardType: TextInputType.visiblePassword,
-                    decoration: const InputDecoration(
-                      labelText: 'Token de API',
-                      hintText: '••••••••••••••••',
-                      prefixIcon: Icon(Icons.key_outlined),
+                  const SizedBox(height: 8),
+                  // Alternativa de autenticación: email+contraseña (POST
+                  // /auth/login, el flujo natural del API self-hosted) o
+                  // token manual (depuración self-hosted).
+                  Align(
+                    alignment: Alignment.center,
+                    child: TextButton.icon(
+                      onPressed: _connecting
+                          ? null
+                          : () =>
+                              setState(() => _loginWithEmail = !_loginWithEmail),
+                      icon: Icon(
+                        _loginWithEmail
+                            ? Icons.key_outlined
+                            : Icons.alternate_email,
+                      ),
+                      label: Text(
+                        _loginWithEmail
+                            ? 'Usar token de API'
+                            : 'Iniciar sesión con email y contraseña',
+                      ),
                     ),
-                    validator: (value) =>
-                        (value?.trim().isEmpty ?? true)
-                            ? 'Introduce tu token de API'
-                            : null,
                   ),
+                  const SizedBox(height: 8),
+                  if (_loginWithEmail) ...[
+                    TextFormField(
+                      controller: _emailController,
+                      keyboardType: TextInputType.emailAddress,
+                      autocorrect: false,
+                      autofillHints: const [AutofillHints.email],
+                      decoration: const InputDecoration(
+                        labelText: 'Email',
+                        hintText: 'tu@correo.com',
+                        prefixIcon: Icon(Icons.alternate_email),
+                      ),
+                      validator: (value) {
+                        final v = value?.trim() ?? '';
+                        return v.isEmpty ? 'Introduce tu email' : null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _passwordController,
+                      obscureText: true,
+                      autocorrect: false,
+                      // Seguridad (review Kody, PR #2): sin sugerencias ni
+                      // autocompletado para que el teclado no memorice.
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.visiblePassword,
+                      decoration: const InputDecoration(
+                        labelText: 'Contraseña',
+                        prefixIcon: Icon(Icons.lock_outline),
+                      ),
+                      validator: (value) =>
+                          (value?.isEmpty ?? true) ? 'Introduce tu contraseña' : null,
+                    ),
+                  ] else ...[
+                    TextFormField(
+                      controller: _tokenController,
+                      obscureText: true,
+                      autocorrect: false,
+                      // Seguridad (review Kody, PR #2): sin sugerencias ni
+                      // autocompletado para que el teclado no memorice el token.
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.visiblePassword,
+                      decoration: const InputDecoration(
+                        labelText: 'Token de API',
+                        hintText: '••••••••••••••••',
+                        prefixIcon: Icon(Icons.key_outlined),
+                      ),
+                      validator: (value) =>
+                          (value?.trim().isEmpty ?? true)
+                              ? 'Introduce tu token de API'
+                              : null,
+                    ),
+                  ],
                   const SizedBox(height: 24),
                   FilledButton(
                     onPressed: _connecting ? null : _connect,
