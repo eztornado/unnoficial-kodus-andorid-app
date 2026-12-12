@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../models/cockpit_validation.dart';
 import '../models/issue.dart';
@@ -56,30 +55,6 @@ class KodusApiClient {
             validateStatus: (status) => status != null && status < 500,
           ),
         ) {
-    // Log del cuerpo de las peticiones SOLO en builds debug: durante la
-    // depuración de la conexión self-hosted fue clave ver el payload
-    // exacto que llega al servidor (los logs del API mostraban bodies de
-    // 2-36 B en los 401 de /auth/login).
-    if (kDebugMode && dio == null) {
-      _dio.interceptors.add(
-        LogInterceptor(
-          requestBody: true,
-          error: true,
-          // logPrint por defecto usa log() de dart:developer, que NO se ve
-          // en logcat: debugPrint sí aparece como I/flutter. Además se
-          // redacta el password para no volcarlo en claro (review Kody,
-          // PR #25).
-          logPrint: (object) => debugPrint(
-            object
-                .toString()
-                .replaceAll(
-                  RegExp(r'("password"\s*:\s*")[^"]*(")'),
-                  r'$1***$2',
-                ),
-          ),
-        ),
-      );
-    }
     if (token != null) setToken(token);
   }
 
