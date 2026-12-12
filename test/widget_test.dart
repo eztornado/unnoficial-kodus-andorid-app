@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
@@ -225,6 +226,101 @@ void main() {
           ),
         ),
       );
+    });
+  });
+
+  group('cuerpo no-JSON en endpoints de objeto (bug Cockpit self-hosted)', () {
+    test('fetchOrganizationName acepta un string JSON pelado', () async {
+      // Variante del ApiStringResponseDto observada en self-hosted.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _JsonStringAdapter('Equipo Reigreen'),
+      );
+      expect(await client.fetchOrganizationName(), 'Equipo Reigreen');
+    });
+
+    test('fetchOrganizationName con HTML lanza error accionable, no TypeError',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _HtmlAdapter(),
+      );
+      expect(
+        () => client.fetchOrganizationName(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
+    });
+
+    test('fetchUsageOverview con HTML lanza error accionable', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()..httpClientAdapter = _HtmlAdapter(),
+      );
+      expect(
+        () => client.fetchUsageOverview(
+          startDate: '2026-11-12',
+          endDate: '2026-12-12',
+        ),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
+    });
+  });
+
+  group('probeApiBase (onboarding self-hosted tras proxy)', () {
+    test('detecta la redirección del proxy al login del panel web', () async {
+      // Caso kodus.reigreengroup.com: Auth.js manda TODO al /sign-in del
+      // panel y el Bearer de la app nunca pasa.
+      final server = await _startServer((request) async {
+        request.response.statusCode = 307;
+        request.response.headers.set(HttpHeaders.locationHeader, '/sign-in');
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, isNull);
+      expect(result.redirectedToWebLogin, isTrue);
+      await server.close(force: true);
+    });
+
+    test('encuentra el API bajo /api cuando responde JSON', () async {
+      final server = await _startServer((request) async {
+        if (request.uri.path == '/api/organization/name') {
+          request.response.statusCode = 200;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write(jsonEncode({'data': 'org'}));
+          await request.response.close();
+        } else {
+          // La raíz es el panel web: HTML sin JSON.
+          request.response.statusCode = 200;
+          request.response.headers.contentType = ContentType.html;
+          request.response.write('<!DOCTYPE html><html></html>');
+          await request.response.close();
+        }
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, 'http://127.0.0.1:${server.port}/api');
+      expect(result.redirectedToWebLogin, isFalse);
+      await server.close(force: true);
     });
   });
 
@@ -777,6 +873,42 @@ class _HtmlAdapter implements HttpClientAdapter {
       },
     );
   }
+}
+
+/// Adaptador que devuelve un JSON string pelado (variante del
+/// ApiStringResponseDto de `/organization/name` observada en self-hosted).
+class _JsonStringAdapter implements HttpClientAdapter {
+  _JsonStringAdapter(this.value);
+
+  final String value;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(value),
+      200,
+      headers: {
+        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+      },
+    );
+  }
+}
+
+/// Servidor HTTP local para ejercitar `probeApiBase` con respuestas reales
+/// (redirecciones incluidas).
+Future<HttpServer> _startServer(
+  Future<void> Function(HttpRequest request) handler,
+) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  server.listen((request) => handler(request));
+  return server;
 }
 
 class FakeSecureStorage extends FlutterSecureStorage {
