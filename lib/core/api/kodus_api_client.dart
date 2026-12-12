@@ -168,7 +168,8 @@ class KodusApiClient {
         );
         final status = response.statusCode ?? 0;
         if (status >= 300 && status < 400) {
-          final location = response.headers.value(Headers.locationHeader) ?? '';
+          // dio no expone Headers.locationHeader: literal 'location'.
+          final location = response.headers.value('location') ?? '';
           if (_webLoginRedirect.hasMatch(location)) {
             redirectedToWebLogin = true;
           }
@@ -365,7 +366,9 @@ class KodusApiClient {
     );
     final payload = _payload(body);
     final groupsRaw = payload['suggestions'];
-    final groups = groupsRaw is Map<String, dynamic> ? groupsRaw : const {};
+    final groups = groupsRaw is Map<String, dynamic>
+        ? groupsRaw
+        : <String, dynamic>{};
     List<Suggestion> parse(Object? list) =>
         (list as List<dynamic>? ?? const [])
             .whereType<Map<String, dynamic>>()
@@ -438,7 +441,7 @@ class KodusApiClient {
     final payload = _payload(body);
     final configRaw = payload['configValue'];
     final configValue =
-        configRaw is Map<String, dynamic> ? configRaw : const {};
+        configRaw is Map<String, dynamic> ? configRaw : <String, dynamic>{};
     if (configValue.isEmpty) return null;
     return configValue;
   }
