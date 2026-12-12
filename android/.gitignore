@@ -12,3 +12,7 @@ GeneratedPluginRegistrant.java
 key.properties
 **/*.keystore
 **/*.jks
+# EXCEPCIÓN: keystore debug VERSIONADO (credenciales estándar de debug de
+# Android, no es un secreto): local y CI firman igual para poder actualizar
+# los APK sin desinstalar (depuración, PR #20).
+!app/debug.keystore
