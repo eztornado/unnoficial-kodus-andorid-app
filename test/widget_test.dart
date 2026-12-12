@@ -928,10 +928,12 @@ class _JsonStringAdapter implements HttpClientAdapter {
     Stream<Uint8List>? requestStream,
     Future<void>? cancelFuture,
   ) async {
+    // JSON solo si el content-type lo es; en text/plain el cuerpo va tal
+    // cual (dio no lo descodificará y fetchOrganizationName lo devuelve
+    // como string pelado — review Kody PR #20).
+    final body = contentType.contains('json') ? jsonEncode(value) : value;
     return ResponseBody.fromString(
-      value.startsWith('{') || value.startsWith('"')
-          ? value
-          : jsonEncode(value),
+      body,
       200,
       headers: {
         Headers.contentTypeHeader: [contentType],
