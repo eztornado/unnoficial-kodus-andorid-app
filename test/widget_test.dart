@@ -263,18 +263,29 @@ void main() {
       expect(await client.fetchOrganizationName(), 'Equipo Reigreen');
     });
 
-    test('fetchOrganizationName acepta text/plain si no es HTML', () async {
-      // review Kody PR #20: solo se descarta el string si parece HTML.
+    test('fetchOrganizationName rechaza text/plain (podría ser un error del proxy)',
+        () async {
+      // review Kody PR #21: un cuerpo text/plain puede ser un error del
+      // proxy; mostrarlo como nombre de organización sería engañoso.
       final client = KodusApiClient(
         baseUrl: 'https://kodus.local',
         token: 'tok',
         dio: Dio()
           ..httpClientAdapter = _JsonStringAdapter(
-            'Reigreen Group',
+            'Unauthorized',
             'text/plain; charset=utf-8',
           ),
       );
-      expect(await client.fetchOrganizationName(), 'Reigreen Group');
+      expect(
+        () => client.fetchOrganizationName(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
     });
 
     test('fetchOrganizationName con HTML lanza error accionable, no TypeError',

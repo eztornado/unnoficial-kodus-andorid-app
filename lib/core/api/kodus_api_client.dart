@@ -148,25 +148,32 @@ class KodusApiClient {
     return loginRoutes.any(path.startsWith);
   }
 
+  /// Bases candidatas para alcanzar el API de una instancia: la URL
+  /// indicada y, si acaba en '/api', también la raíz del host (el API
+  /// self-hosted puede vivir en cualquiera de las dos — caso
+  /// kodus-api.reigreengroup.com). La usan `probeApiBase` y el login por
+  /// credenciales (review Kody, PR #21).
+  static List<String> apiCandidateBases(String baseUrl) {
+    final normalized = normalizeBaseUrl(baseUrl);
+    final bases = <String>[normalized];
+    final stripped = normalized.replaceFirst(RegExp(r'/api$'), '');
+    if (stripped.isNotEmpty && stripped != normalized) bases.add(stripped);
+    return bases;
+  }
+
   static Future<ApiProbeResult> probeApiBase({
     required String baseUrl,
     required String token,
   }) async {
     final normalized = normalizeBaseUrl(baseUrl);
     var redirectedToWebLogin = false;
-    // Si el usuario añadió '/api' al final y el proxy no lo espera (API en
-    // la raíz del host, caso kodus-api.dominio.com), se prueba también la
-    // base sin el sufijo (review Kody, PR #20).
-    final bases = <String>[normalized];
-    final stripped = normalized.replaceFirst(RegExp(r'/api$'), '');
-    if (stripped.isNotEmpty && stripped != normalized) bases.add(stripped);
     // Compone candidatos deduplicados y sin dobles '/api/api': un base que
     // ya acaba en /api combinado con el path '/api' no existe en ningún
     // despliegue y un WAF que responda 401/403 JSON bajo /api/* podría
     // hacerlo pasar por válido (review Kody, PR #20). Orden original
     // primero (el caso proxy más común), raíz sin sufijo después.
     final candidates = <String>[];
-    for (final base in bases) {
+    for (final base in apiCandidateBases(normalized)) {
       for (final path in _apiCandidatePaths) {
         final candidate = '$base$path';
         if (candidate.endsWith('/api/api')) continue;
@@ -578,11 +585,14 @@ class KodusApiClient {
     _requireOk(response);
     final body = response.data;
     if (body is String && body.isNotEmpty && !_looksLikeHtml(body)) {
-      // String pelado del ApiStringResponseDto (variante observada en
-      // self-hosted, incluso servida como text/plain). Un HTML no es un
-      // nombre de organización: cae en _jsonObject → error accionable
-      // (review Kody, PR #20).
-      return body;
+      // String pelado del ApiStringResponseDto: SOLO si la instancia lo
+      // sirvió como JSON (variante JSON del DTO). Un text/plain puede ser
+      // un cuerpo de error del proxy y mostrarlo como nombre de
+      // organización sería engañoso (review Kody, PR #21): cae en
+      // _jsonObject → error accionable.
+      final contentType =
+          response.headers.value(Headers.contentTypeHeader) ?? '';
+      if (contentType.contains('json')) return body;
     }
     // Tolerante: `data` puede ser el nombre como String o un objeto con
     // `name` dentro (review Kody, PR #14); se descarta cualquier valor no

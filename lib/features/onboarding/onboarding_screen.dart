@@ -46,12 +46,20 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
       // tenga (depuración kodus-api.reigreengroup.com).
       String token;
       if (_loginWithEmail) {
-        final loginClient = KodusApiClient(baseUrl: baseUrl);
-        token = await loginClient.login(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
-        );
-        if (token == null || token.isEmpty) {
+        // El login prueba las mismas bases candidatas que probeApiBase: si
+        // el API vive en la raíz y el usuario añadió /api de más, un único
+        // intento contra la baseUrl fallaría con credenciales válidas
+        // (review Kody, PR #21).
+        String? emailToken;
+        for (final base in KodusApiClient.apiCandidateBases(baseUrl)) {
+          emailToken = await KodusApiClient(baseUrl: base).login(
+            email: _emailController.text.trim(),
+            password: _passwordController.text,
+          );
+          if (emailToken != null && emailToken.isNotEmpty) break;
+        }
+        token = emailToken ?? '';
+        if (token.isEmpty) {
           messenger.showSnackBar(
             const SnackBar(
               content: Text(
