@@ -299,6 +299,24 @@ void main() {
       await server.close(force: true);
     });
 
+    test('no marca como login web una redirección a una ruta del propio API',
+        () async {
+      // review Kody PR #20: '/auth/login' es una ruta del API (o un
+      // redirect por trailing-slash), no del panel web.
+      final server = await _startServer((request) async {
+        request.response.statusCode = 307;
+        request.response.headers.set(HttpHeaders.locationHeader, '/auth/login');
+        await request.response.close();
+      });
+      final result = await KodusApiClient.probeApiBase(
+        baseUrl: 'http://127.0.0.1:${server.port}',
+        token: 'tok',
+      );
+      expect(result.apiBase, isNull);
+      expect(result.redirectedToWebLogin, isFalse);
+      await server.close(force: true);
+    });
+
     test('encuentra el API bajo /api cuando responde JSON', () async {
       final server = await _startServer((request) async {
         if (request.uri.path == '/api/organization/name') {

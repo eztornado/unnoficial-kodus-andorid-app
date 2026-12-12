@@ -138,12 +138,15 @@ class KodusApiClient {
   /// aborta los siguientes.
   static const List<String> _apiCandidatePaths = ['/api', ''];
 
-  /// Patrón de rutas de login del panel web para reconocer la redirección
-  /// "el proxy manda el API al login" (Auth.js usa `/sign-in`).
-  static final RegExp _webLoginRedirect = RegExp(
-    r'sign[-_]?in|/login|authjs|next[-_]?auth',
-    caseSensitive: false,
-  );
+  /// Detecta si la redirección apunta al login del panel web. Se compara
+  /// la RUTA del Location (host y query fuera) con rutas de login ancladas
+  /// al inicio: así un `/auth/login` del propio API o un dominio que
+  /// contenga 'login'/'authjs' no dan falso positivo (review Kody, PR #20).
+  bool _looksLikeWebLoginRedirect(String location) {
+    final path = (Uri.tryParse(location)?.path ?? location).toLowerCase();
+    const loginRoutes = ['/sign-in', '/signin', '/sign_in', '/login'];
+    return loginRoutes.any(path.startsWith);
+  }
 
   static Future<ApiProbeResult> probeApiBase({
     required String baseUrl,
@@ -170,7 +173,7 @@ class KodusApiClient {
         if (status >= 300 && status < 400) {
           // dio no expone Headers.locationHeader: literal 'location'.
           final location = response.headers.value('location') ?? '';
-          if (_webLoginRedirect.hasMatch(location)) {
+          if (_looksLikeWebLoginRedirect(location)) {
             redirectedToWebLogin = true;
           }
           continue; // siguiente candidato.
@@ -547,7 +550,15 @@ class KodusApiClient {
     final response = await _dio.get<dynamic>('/organization/name');
     _requireOk(response);
     final body = response.data;
-    if (body is String && body.isNotEmpty) return body;
+    if (body is String && body.isNotEmpty) {
+      // Solo se acepta el string pelado si la instancia lo sirvió como JSON
+      // (variante del ApiStringResponseDto). Un String con content-type no
+      // JSON es HTML/texto de la interfaz web (URL mal configurada) y no
+      // debe mostrarse como nombre: error accionable vía _jsonObject.
+      final contentType =
+          response.headers.value(Headers.contentTypeHeader) ?? '';
+      if (contentType.contains('json')) return body;
+    }
     // Tolerante: `data` puede ser el nombre como String o un objeto con
     // `name` dentro (review Kody, PR #14); se descarta cualquier valor no
     // String para no mostrar un mapa en la UI.
