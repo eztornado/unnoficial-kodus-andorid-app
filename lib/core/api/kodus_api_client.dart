@@ -237,6 +237,12 @@ class KodusApiClient {
     return const [];
   }
 
+  /// `true` si el cuerpo tiene pinta de HTML (login del panel web, SPA…).
+  static bool _looksLikeHtml(String body) => RegExp(
+        r'<\s*(!doctype|html)',
+        caseSensitive: false,
+      ).hasMatch(body);
+
   /// Garantiza que el cuerpo es un objeto JSON, con error claro si no.
   ///
   /// Con `get<Map<String, dynamic>>` dio lanza un `TypeError` opaco
@@ -248,10 +254,7 @@ class KodusApiClient {
     if (body is Map<String, dynamic>) return body;
     if (body is Map) return Map<String, dynamic>.from(body);
     if (body is String) {
-      final isHtml = RegExp(
-        r'<\s*(!doctype|html)',
-        caseSensitive: false,
-      ).hasMatch(body);
+      final isHtml = _looksLikeHtml(body);
       throw DioException(
         requestOptions: RequestOptions(path: path),
         message: isHtml
@@ -550,14 +553,12 @@ class KodusApiClient {
     final response = await _dio.get<dynamic>('/organization/name');
     _requireOk(response);
     final body = response.data;
-    if (body is String && body.isNotEmpty) {
-      // Solo se acepta el string pelado si la instancia lo sirvió como JSON
-      // (variante del ApiStringResponseDto). Un String con content-type no
-      // JSON es HTML/texto de la interfaz web (URL mal configurada) y no
-      // debe mostrarse como nombre: error accionable vía _jsonObject.
-      final contentType =
-          response.headers.value(Headers.contentTypeHeader) ?? '';
-      if (contentType.contains('json')) return body;
+    if (body is String && body.isNotEmpty && !_looksLikeHtml(body)) {
+      // String pelado del ApiStringResponseDto (variante observada en
+      // self-hosted, incluso servida como text/plain). Un HTML no es un
+      // nombre de organización: cae en _jsonObject → error accionable
+      // (review Kody, PR #20).
+      return body;
     }
     // Tolerante: `data` puede ser el nombre como String o un objeto con
     // `name` dentro (review Kody, PR #14); se descarta cualquier valor no

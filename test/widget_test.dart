@@ -240,6 +240,20 @@ void main() {
       expect(await client.fetchOrganizationName(), 'Equipo Reigreen');
     });
 
+    test('fetchOrganizationName acepta text/plain si no es HTML', () async {
+      // review Kody PR #20: solo se descarta el string si parece HTML.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _JsonStringAdapter(
+            'Reigreen Group',
+            'text/plain; charset=utf-8',
+          ),
+      );
+      expect(await client.fetchOrganizationName(), 'Reigreen Group');
+    });
+
     test('fetchOrganizationName con HTML lanza error accionable, no TypeError',
         () async {
       final client = KodusApiClient(
@@ -893,12 +907,17 @@ class _HtmlAdapter implements HttpClientAdapter {
   }
 }
 
-/// Adaptador que devuelve un JSON string pelado (variante del
-/// ApiStringResponseDto de `/organization/name` observada en self-hosted).
+/// Adaptador que devuelve un cuerpo String (JSON pelado del
+/// ApiStringResponseDto de `/organization/name`, o text/plain para
+/// probar la tolerancia de fetchOrganizationName — review Kody PR #20).
 class _JsonStringAdapter implements HttpClientAdapter {
-  _JsonStringAdapter(this.value);
+  _JsonStringAdapter(
+    this.value, [
+    this.contentType = 'application/json; charset=utf-8',
+  ]);
 
   final String value;
+  final String contentType;
 
   @override
   void close({bool force = false}) {}
@@ -910,10 +929,12 @@ class _JsonStringAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     return ResponseBody.fromString(
-      jsonEncode(value),
+      value.startsWith('{') || value.startsWith('"')
+          ? value
+          : jsonEncode(value),
       200,
       headers: {
-        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
+        Headers.contentTypeHeader: [contentType],
       },
     );
   }
