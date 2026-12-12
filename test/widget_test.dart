@@ -1050,7 +1050,6 @@ void main() {
       expect(prs, hasLength(1));
       expect(prs.single.id, 'legacy-1');
     });
-  });
 
     test('el status del run de review no se usa como estado del PR', () {
       // review Kody PR #25: 'status' en executions es el estado del run
