@@ -965,7 +965,7 @@ void main() {
       expect(pr.repositoryId, 'repo-1');
       expect(pr.author, 'eztornado');
       expect(pr.url, contains('/pull/13'));
-      expect(pr.updatedAt, DateTime.utc(2026, 12, 12, 13, 38, 51));
+      expect(pr.updatedAt, DateTime.utc(2026, 12, 12, 13, 38, 51, 203));
     });
 
     test('merged=true → merged; closedAt → closed', () {
