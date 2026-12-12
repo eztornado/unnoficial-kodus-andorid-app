@@ -230,6 +230,48 @@ void main() {
   });
 
   group('cuerpo no-JSON en endpoints de objeto (bug Cockpit self-hosted)', () {
+    test('login devuelve el accessToken con credenciales válidas', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio()..httpClientAdapter = _JsonMapAdapter({'accessToken': 'jwt-123'}),
+      );
+      expect(
+        await client.login(email: 'a@b.c', password: 'p'),
+        'jwt-123',
+      );
+    });
+
+    test('login devuelve null cuando la instancia rechaza las credenciales',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio(
+          // Misma política que el cliente normal: los 4xx llegan como
+          // respuesta, no como excepción.
+          BaseOptions(
+            validateStatus: (status) => status != null && status < 500,
+          ),
+        )..httpClientAdapter = _JsonMapAdapter(
+            {'statusCode': 401, 'message': 'api.users.unauthorized'},
+            401,
+          ),
+      );
+      expect(await client.login(email: 'a@b.c', password: 'bad'), isNull);
+    });
+
+    test('login con Dio estricto también devuelve null en 401', () async {
+      // Defensiva: aunque el validateStatus sea el de por defecto, login
+      // traduce los 4xx en null en vez de propagar la excepción.
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        dio: Dio()..httpClientAdapter = _JsonMapAdapter(
+          {'statusCode': 401, 'message': 'api.users.unauthorized'},
+          401,
+        ),
+      );
+      expect(await client.login(email: 'a@b.c', password: 'bad'), isNull);
+    });
+
     test('fetchOrganizationName acepta un string JSON pelado', () async {
       // Variante del ApiStringResponseDto observada en self-hosted.
       final client = KodusApiClient(
@@ -240,18 +282,29 @@ void main() {
       expect(await client.fetchOrganizationName(), 'Equipo Reigreen');
     });
 
-    test('fetchOrganizationName acepta text/plain si no es HTML', () async {
-      // review Kody PR #20: solo se descarta el string si parece HTML.
+    test('fetchOrganizationName rechaza text/plain (podría ser un error del proxy)',
+        () async {
+      // review Kody PR #21: un cuerpo text/plain puede ser un error del
+      // proxy; mostrarlo como nombre de organización sería engañoso.
       final client = KodusApiClient(
         baseUrl: 'https://kodus.local',
         token: 'tok',
         dio: Dio()
           ..httpClientAdapter = _JsonStringAdapter(
-            'Reigreen Group',
+            'Unauthorized',
             'text/plain; charset=utf-8',
           ),
       );
-      expect(await client.fetchOrganizationName(), 'Reigreen Group');
+      expect(
+        () => client.fetchOrganizationName(),
+        throwsA(
+          isA<DioException>().having(
+            (e) => e.message,
+            'message',
+            contains('interfaz web'),
+          ),
+        ),
+      );
     });
 
     test('fetchOrganizationName con HTML lanza error accionable, no TypeError',
@@ -923,6 +976,34 @@ class _HtmlAdapter implements HttpClientAdapter {
       200,
       headers: {
         Headers.contentTypeHeader: ['text/html; charset=utf-8'],
+      },
+    );
+  }
+}
+
+/// Adaptador que devuelve un objeto JSON con el estado indicado (para
+/// probar POST /auth/login: 200 con accessToken y 401 con credenciales
+/// inválidas).
+class _JsonMapAdapter implements HttpClientAdapter {
+  _JsonMapAdapter(this.payload, [this.status = 200]);
+
+  final Map<String, dynamic> payload;
+  final int status;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    return ResponseBody.fromString(
+      jsonEncode(payload),
+      status,
+      headers: {
+        Headers.contentTypeHeader: ['application/json; charset=utf-8'],
       },
     );
   }
