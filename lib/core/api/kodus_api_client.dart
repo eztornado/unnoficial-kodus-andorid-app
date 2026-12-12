@@ -61,7 +61,15 @@ class KodusApiClient {
     // exacto que llega al servidor (los logs del API mostraban bodies de
     // 2-36 B en los 401 de /auth/login).
     if (kDebugMode && dio == null) {
-      _dio.interceptors.add(LogInterceptor(requestBody: true, error: true));
+      _dio.interceptors.add(
+        LogInterceptor(
+          requestBody: true,
+          error: true,
+          // logPrint por defecto usa log() de dart:developer, que NO se ve
+          // en logcat: debugPrint sí aparece como I/flutter.
+          logPrint: (object) => debugPrint(object.toString()),
+        ),
+      );
     }
     if (token != null) setToken(token);
   }
