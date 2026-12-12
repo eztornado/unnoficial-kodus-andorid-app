@@ -189,7 +189,6 @@ class KodusApiClient {
           // de NestJS también van en JSON ("Cannot GET ..."), así que solo
           // se aceptan 2xx (responde) o 401/403 (existe y rechaza el token
           // de prueba); un 404 JSON debe seguir probando candidatos.
-          final status = response.statusCode ?? 0;
           final ok = status >= 200 && status < 300;
           final authRejected = status == 401 || status == 403;
           final contentType =
