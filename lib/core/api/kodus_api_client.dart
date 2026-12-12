@@ -142,7 +142,7 @@ class KodusApiClient {
   /// la RUTA del Location (host y query fuera) con rutas de login ancladas
   /// al inicio: así un `/auth/login` del propio API o un dominio que
   /// contenga 'login'/'authjs' no dan falso positivo (review Kody, PR #20).
-  bool _looksLikeWebLoginRedirect(String location) {
+  static bool _looksLikeWebLoginRedirect(String location) {
     final path = (Uri.tryParse(location)?.path ?? location).toLowerCase();
     const loginRoutes = ['/sign-in', '/signin', '/sign_in', '/login'];
     return loginRoutes.any(path.startsWith);
