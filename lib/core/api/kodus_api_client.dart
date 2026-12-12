@@ -160,57 +160,67 @@ class KodusApiClient {
     final bases = <String>[normalized];
     final stripped = normalized.replaceFirst(RegExp(r'/api$'), '');
     if (stripped.isNotEmpty && stripped != normalized) bases.add(stripped);
+    // Compone candidatos deduplicados y sin dobles '/api/api': un base que
+    // ya acaba en /api combinado con el path '/api' no existe en ningún
+    // despliegue y un WAF que responda 401/403 JSON bajo /api/* podría
+    // hacerlo pasar por válido (review Kody, PR #20). Orden original
+    // primero (el caso proxy más común), raíz sin sufijo después.
+    final candidates = <String>[];
     for (final base in bases) {
       for (final path in _apiCandidatePaths) {
         final candidate = '$base$path';
-        final client = KodusApiClient(baseUrl: candidate, token: token);
-        try {
-          // Sin seguir redirecciones: si el proxy manda el API al login del
-          // panel web (307 → /sign-in) se detecta aquí en vez de descargar
-          // HTML y fallar con un TypeError opaco (depuración self-hosted).
-          final response = await client._dio.get<dynamic>(
-            '/organization/name',
-            options: Options(
-              validateStatus: (s) => s != null && s < 500,
-              followRedirects: false,
-              maxRedirects: 0,
-            ),
-          );
-          final status = response.statusCode ?? 0;
-          if (status >= 300 && status < 400) {
-            // dio no expone Headers.locationHeader: literal 'location'.
-            final location = response.headers.value('location') ?? '';
-            if (_looksLikeWebLoginRedirect(location)) {
-              redirectedToWebLogin = true;
-            }
-            continue; // siguiente candidato.
+        if (candidate.endsWith('/api/api')) continue;
+        if (!candidates.contains(candidate)) candidates.add(candidate);
+      }
+    }
+    for (final candidate in candidates) {
+      final client = KodusApiClient(baseUrl: candidate, token: token);
+      try {
+        // Sin seguir redirecciones: si el proxy manda el API al login del
+        // panel web (307 → /sign-in) se detecta aquí en vez de descargar
+        // HTML y fallar con un TypeError opaco (depuración self-hosted).
+        final response = await client._dio.get<dynamic>(
+          '/organization/name',
+          options: Options(
+            validateStatus: (s) => s != null && s < 500,
+            followRedirects: false,
+            maxRedirects: 0,
+          ),
+        );
+        final status = response.statusCode ?? 0;
+        if (status >= 300 && status < 400) {
+          // dio no expone Headers.locationHeader: literal 'location'.
+          final location = response.headers.value('location') ?? '';
+          if (_looksLikeWebLoginRedirect(location)) {
+            redirectedToWebLogin = true;
           }
-          // Endpoint ligero y autenticado: la ruta debe EXISTIR. Los 404
-          // de NestJS también van en JSON ("Cannot GET ..."), así que solo
-          // se aceptan 2xx (responde) o 401/403 (existe y rechaza el token
-          // de prueba); un 404 JSON debe seguir probando candidatos.
-          final ok = status >= 200 && status < 300;
-          final authRejected = status == 401 || status == 403;
-          final contentType =
-              response.headers.value(Headers.contentTypeHeader) ?? '';
-          if ((ok || authRejected) &&
-              contentType.contains('application/json')) {
-            return ApiProbeResult(apiBase: candidate);
-          }
-        } on DioException catch (e) {
-          final status = e.response?.statusCode;
-          final contentType =
-              e.response?.headers.value(Headers.contentTypeHeader) ?? '';
-          if ((status == 401 || status == 403) &&
-              contentType.contains('application/json')) {
-            // API encontrada; token inválido.
-            return ApiProbeResult(apiBase: candidate);
-          }
-          // Otros errores: siguiente candidato.
-        } catch (_) {
-          // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
-          // candidato, no abortar el resto (review Kody, PR #18).
+          continue; // siguiente candidato.
         }
+        // Endpoint ligero y autenticado: la ruta debe EXISTIR. Los 404
+        // de NestJS también van en JSON ("Cannot GET ..."), así que solo
+        // se aceptan 2xx (responde) o 401/403 (existe y rechaza el token
+        // de prueba); un 404 JSON debe seguir probando candidatos.
+        final ok = status >= 200 && status < 300;
+        final authRejected = status == 401 || status == 403;
+        final contentType =
+            response.headers.value(Headers.contentTypeHeader) ?? '';
+        if ((ok || authRejected) &&
+            contentType.contains('application/json')) {
+          return ApiProbeResult(apiBase: candidate);
+        }
+      } on DioException catch (e) {
+        final status = e.response?.statusCode;
+        final contentType =
+            e.response?.headers.value(Headers.contentTypeHeader) ?? '';
+        if ((status == 401 || status == 403) &&
+            contentType.contains('application/json')) {
+          // API encontrada; token inválido.
+          return ApiProbeResult(apiBase: candidate);
+        }
+        // Otros errores: siguiente candidato.
+      } catch (_) {
+        // Error no-Dio (p. ej. TypeError al tratar HTML): siguiente
+        // candidato, no abortar el resto (review Kody, PR #18).
       }
     }
     return ApiProbeResult(
