@@ -940,6 +940,287 @@ void main() {
     });
   });
 
+  group('PRs: executions 2.2.13 (doble data + teamId)', () {
+    final executionItem = <String, dynamic>{
+      'prId': 'exec-1',
+      'prNumber': 13,
+      'title': 'Brain 2.0',
+      'status': 'open',
+      'merged': false,
+      'repositoryName': 'EZMusicProduction',
+      'repositoryId': 'repo-1',
+      'author': {'id': '65394541', 'username': 'eztornado', 'name': ''},
+      'openedAt': '2026-12-01T10:00:00.000Z',
+      'updatedAt': '2026-12-12T13:38:51.203Z',
+      'url': 'https://github.com/eztornado/EZMusicProduction/pull/13',
+      'headBranchRef': 'eztornado/depuracion-conexion-api-selfhosted',
+      'reviewMode': 'balanced',
+      'suggestionsCount': {
+        'sent': 7,
+        'filtered': 0,
+        'failed': 0,
+        'replaced': 0,
+        'unresolved': 1,
+        'unresolvedBySeverity': {
+          'critical': 0,
+          'high': 1,
+          'medium': 0,
+          'low': 0,
+        },
+      },
+      'codeReviewTimeline': [
+        {'uuid': 't1', 'status': 'success'},
+        {'uuid': 't2', 'status': 'success'},
+      ],
+      'automationExecution': {'status': 'success', 'errorMessage': null},
+    };
+
+    test('PullRequest.fromJson mapea el shape de execution 2.2.13', () {
+      final pr = PullRequest.fromJson(executionItem);
+      expect(pr.id, 'exec-1');
+      expect(pr.number, 13);
+      expect(pr.title, 'Brain 2.0');
+      expect(pr.state, 'open');
+      expect(pr.repository, 'EZMusicProduction');
+      expect(pr.repositoryId, 'repo-1');
+      expect(pr.author, 'eztornado');
+      expect(pr.url, contains('/pull/13'));
+      expect(pr.updatedAt, DateTime.utc(2026, 12, 12, 13, 38, 51, 203));
+      expect(pr.suggestionsSent, 7);
+      expect(pr.suggestionsUnresolved, 1);
+      expect(pr.reviewsCount, 2);
+      expect(pr.reviewMode, 'balanced');
+      expect(pr.headBranchRef, 'eztornado/depuracion-conexion-api-selfhosted');
+      expect(pr.openedAt, DateTime.utc(2026, 12, 1, 10));
+      expect(pr.runStatus, 'success');
+    });
+
+    test('merged=true → merged; closedAt → closed', () {
+      expect(
+        PullRequest.fromJson({...executionItem, 'merged': true}).state,
+        'merged',
+      );
+      expect(
+        PullRequest.fromJson({
+          ...executionItem,
+          'closedAt': '2026-12-10T00:00:00.000Z',
+        }).state,
+        'closed',
+      );
+    });
+
+    test('fetchPullRequests consulta por teamId y parsea el doble data',
+        () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _RouteAdapter({
+            '/team/': ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'uuid': 'team-1', 'name': 'Admin - team'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+            '/pull-requests/executions': ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [executionItem],
+                  'pagination': {'totalItems': 1},
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+      expect(prs.single.id, 'exec-1');
+      expect(prs.single.repository, 'EZMusicProduction');
+    });
+
+    test('fetchPullRequests sin equipos hace la query simple', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _RouteAdapter({
+            '/team/': ResponseBody.fromString(
+              jsonEncode({'data': []}),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+            '/pull-requests/executions': ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'id': 'legacy-1', 'title': 'PR legacy', 'state': 'open'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            ),
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+      expect(prs.single.id, 'legacy-1');
+    });
+
+    test('el status del run de review no se usa como estado del PR', () {
+      // review Kody PR #25: 'status' en executions es el estado del run
+      // (success/failed…), no del PR → no debe mapearse a state.
+      final pr = PullRequest.fromJson({...executionItem, 'status': 'success'});
+      expect(pr.state, 'unknown');
+      expect(
+        PullRequest.fromJson({
+          ...executionItem,
+          'state': 'open',
+          'status': 'success',
+        }).state,
+        'open',
+      );
+    });
+
+    test('un equipo que falla no rompe el resto de equipos', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 'team-roto', 'name': 'Roto'},
+                    {'uuid': 'team-bueno', 'name': 'Bueno'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            if (options.queryParameters['teamId'] == 'team-roto') {
+              return ResponseBody.fromString(
+                jsonEncode({'message': 'boom'}),
+                500,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [
+                    {...executionItem, 'prId': 'exec-2'},
+                  ],
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs.map((p) => p.id), contains('exec-2'));
+    });
+
+    test('deduplica PRs cuando el API ignora teamId', () async {
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 't1', 'name': 'A'},
+                    {'uuid': 't2', 'name': 'B'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': {
+                  'data': [executionItem],
+                  'pagination': {'totalItems': 1},
+                },
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs, hasLength(1));
+    });
+
+    test('omite equipos con id unknown y usa la query simple', () async {
+      var simpleQueryUsed = false;
+      final client = KodusApiClient(
+        baseUrl: 'https://kodus.local',
+        token: 'tok',
+        dio: Dio()
+          ..httpClientAdapter = _FnAdapter((options) {
+            if (options.uri.path == '/team/') {
+              return ResponseBody.fromString(
+                jsonEncode({
+                  'data': [
+                    {'uuid': 'unknown', 'name': 'Fantasma'},
+                  ],
+                }),
+                200,
+                headers: {
+                  Headers.contentTypeHeader: ['application/json'],
+                },
+              );
+            }
+            if (options.uri.path == '/pull-requests/executions') {
+              simpleQueryUsed = !options.queryParameters.containsKey('teamId');
+            }
+            return ResponseBody.fromString(
+              jsonEncode({
+                'data': [
+                  {'id': 'legacy-2', 'title': 'Legacy', 'state': 'open'},
+                ],
+              }),
+              200,
+              headers: {
+                Headers.contentTypeHeader: ['application/json'],
+              },
+            );
+          }),
+      );
+      final prs = await client.fetchPullRequests();
+      expect(prs.single.id, 'legacy-2');
+      expect(simpleQueryUsed, isTrue);
+    });
+  });
+
   group('SessionController', () {
     late Map<String, String> written;
     late CredentialsStore store;
@@ -993,6 +1274,51 @@ class _HtmlAdapter implements HttpClientAdapter {
       },
     );
   }
+}
+
+/// Adaptador que enruta por path (para probar flujos con varias llamadas:
+/// /team/ + /pull-requests/executions, etc.).
+class _RouteAdapter implements HttpClientAdapter {
+  _RouteAdapter(this.routes);
+
+  final Map<String, ResponseBody> routes;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final match = routes[options.uri.path];
+    if (match != null) return match;
+    return ResponseBody.fromString(
+      jsonEncode({'message': 'Not Found'}),
+      404,
+      headers: {
+        Headers.contentTypeHeader: ['application/json'],
+      },
+    );
+  }
+}
+
+/// Adaptador con handler programable (permite distinguir por query params).
+class _FnAdapter implements HttpClientAdapter {
+  _FnAdapter(this.handler);
+
+  final ResponseBody Function(RequestOptions options) handler;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async => handler(options);
 }
 
 /// Adaptador que devuelve un objeto JSON con el estado indicado (para

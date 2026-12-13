@@ -14,6 +14,13 @@ class PullRequest {
     this.updatedAt,
     this.url,
     this.repositoryId,
+    this.suggestionsSent,
+    this.suggestionsUnresolved,
+    this.reviewsCount,
+    this.reviewMode,
+    this.headBranchRef,
+    this.openedAt,
+    this.runStatus,
   });
 
   final String id;
@@ -29,6 +36,27 @@ class PullRequest {
   /// en `GET /pull-requests/suggestions` cuando no hay URL).
   final String? repositoryId;
 
+  /// Sugerencias enviadas por Kody (✓ verde en el panel).
+  final int? suggestionsSent;
+
+  /// Sugerencias sin resolver (⚠ rojo en el panel).
+  final int? suggestionsUnresolved;
+
+  /// Ejecuciones de review del PR (columna REVIEWS del panel).
+  final int? reviewsCount;
+
+  /// Modo de review: balanced, deep scan… (chip bajo la rama).
+  final String? reviewMode;
+
+  /// Rama head del PR.
+  final String? headBranchRef;
+
+  /// Cuándo se abrió el PR (texto "opened hace X" del panel).
+  final DateTime? openedAt;
+
+  /// Estado del run de review del API (automationExecution.status).
+  final String? runStatus;
+
   /// Crea un [PullRequest] desde un item de la API, tolerando variantes de
   /// nombres de campo (`pullNumber`/`number`, `repository`/`repo`, …).
   factory PullRequest.fromJson(Map<String, dynamic> json) {
@@ -41,11 +69,12 @@ class PullRequest {
     }
 
     final id =
-        pick(['id', 'uuid', 'pullRequestUuid', '_id']).isNotEmpty
-            ? pick(['id', 'uuid', 'pullRequestUuid', '_id'])
-            : pick(['number', 'pullNumber']);
+        pick(['id', 'uuid', 'prId', 'pullRequestUuid', '_id']).isNotEmpty
+            ? pick(['id', 'uuid', 'prId', 'pullRequestUuid', '_id'])
+            : pick(['number', 'pullNumber', 'prNumber']);
 
-    final numberValue = json['number'] ?? json['pullNumber'];
+    final numberValue =
+        json['number'] ?? json['pullNumber'] ?? json['prNumber'];
     final number = numberValue is int
         ? numberValue
         : int.tryParse(numberValue?.toString() ?? '');
@@ -64,18 +93,73 @@ class PullRequest {
         ? null
         : DateTime.tryParse(updatedRaw.toString());
 
+    // El estado del PR: en los executions del API 2.2.13 llega `merged`
+    // (bool), `closedAt` (ISO) y `status` — pero ese `status` es el estado
+    // del RUN de review (success/failed…), no del PR: solo se acepta como
+    // estado del PR si pertenece a los estados reales de PR (review Kody,
+    // PR #25).
+    String state;
+    if (json['merged'] == true) {
+      state = 'merged';
+    } else if (json['closedAt'] != null || json['closed_at'] != null) {
+      state = 'closed';
+    } else {
+      const prStates = {'open', 'closed', 'merged'};
+      final candidate = pick(['state', 'prState']).toLowerCase();
+      final statusCandidate = pick(['status']).toLowerCase();
+      if (candidate.isNotEmpty) {
+        state = candidate;
+      } else if (prStates.contains(statusCandidate)) {
+        state = statusCandidate;
+      } else {
+        state = 'unknown';
+      }
+    }
+
+    // El autor puede llegar como objeto {username, name, id} en los
+    // executions del API (PR #25) o como string plano.
+    final authorRaw = json['author'] ?? json['user'];
+    String author = '';
+    if (authorRaw is Map<String, dynamic>) {
+      author =
+          (authorRaw['username'] ?? authorRaw['name'] ?? authorRaw['id'] ?? '')
+              .toString();
+    } else if (authorRaw != null) {
+      author = authorRaw.toString();
+    }
+
+    // Extras del execution 2.2.13 para la ficha estilo panel web.
+    final suggestions = json['suggestionsCount'];
+    final timeline = json['codeReviewTimeline'];
+    final automation = json['automationExecution'];
+    final openedRaw = json['openedAt'];
+
     return PullRequest(
       id: id.isEmpty ? 'unknown' : id,
       title: pick(['title', 'pullRequestTitle', 'name']),
       repository: repository,
       repositoryId: repositoryId,
-      state: (pick(['state', 'status', 'reviewStatus'])).isEmpty
-          ? 'unknown'
-          : pick(['state', 'status', 'reviewStatus']),
+      state: state.isEmpty ? 'unknown' : state,
       number: number,
-      author: pick(['author', 'user', 'createdBy']),
+      author: author,
       updatedAt: updatedAt,
-      url: pick(['url', 'htmlUrl', 'html_url']),
+      url: pick(['url', 'prUrl', 'htmlUrl', 'html_url']),
+      suggestionsSent:
+          (suggestions is Map && suggestions['sent'] is num)
+              ? (suggestions['sent'] as num).toInt()
+              : null,
+      suggestionsUnresolved:
+          (suggestions is Map && suggestions['unresolved'] is num)
+              ? (suggestions['unresolved'] as num).toInt()
+              : null,
+      reviewsCount: timeline is List ? timeline.length : null,
+      reviewMode: json['reviewMode']?.toString(),
+      headBranchRef: json['headBranchRef']?.toString(),
+      openedAt: openedRaw == null
+          ? null
+          : DateTime.tryParse(openedRaw.toString()),
+      runStatus:
+          (automation is Map ? automation['status'] : null)?.toString(),
     );
   }
 
@@ -90,4 +174,47 @@ class PullRequest {
     if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     if (url != null) 'url': url,
   };
+}
+
+/// Totales de `GET /pull-requests/executions/totals` (chips del panel).
+class PullRequestTotals {
+  const PullRequestTotals({this.totalExecutions = 0, this.distinctPrs = 0});
+
+  final int totalExecutions;
+  final int distinctPrs;
+}
+
+/// Resumen diario de `GET /pull-requests/executions/summary` (chips del
+/// panel: Reviewed today / Needs attention / …).
+class PullRequestSummary {
+  const PullRequestSummary({
+    this.reviewedToday = 0,
+    this.needsAttention = 0,
+    this.erroredToday = 0,
+    this.awaitingReview = 0,
+  });
+
+  final int reviewedToday;
+  final int needsAttention;
+  final int erroredToday;
+  final int awaitingReview;
+}
+
+/// Combinación de totales + resumen para la pantalla de PRs.
+class PullRequestStats {
+  const PullRequestStats({
+    this.totalExecutions = 0,
+    this.distinctPrs = 0,
+    this.reviewedToday = 0,
+    this.needsAttention = 0,
+    this.erroredToday = 0,
+    this.awaitingReview = 0,
+  });
+
+  final int totalExecutions;
+  final int distinctPrs;
+  final int reviewedToday;
+  final int needsAttention;
+  final int erroredToday;
+  final int awaitingReview;
 }
