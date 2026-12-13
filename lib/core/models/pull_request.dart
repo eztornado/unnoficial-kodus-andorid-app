@@ -57,6 +57,9 @@ class PullRequest {
   /// Estado del run de review del API (automationExecution.status).
   final String? runStatus;
 
+  /// Timeline de etapas de la revisión de Kody (codeReviewTimeline).
+  final List<PRReviewStage> reviewTimeline;
+
   /// Crea un [PullRequest] desde un item de la API, tolerando variantes de
   /// nombres de campo (`pullNumber`/`number`, `repository`/`repo`, …).
   factory PullRequest.fromJson(Map<String, dynamic> json) {
@@ -160,6 +163,11 @@ class PullRequest {
           : DateTime.tryParse(openedRaw.toString()),
       runStatus:
           (automation is Map ? automation['status'] : null)?.toString(),
+      reviewTimeline: (json['codeReviewTimeline'] as List<dynamic>?)
+          ?.whereType<Map<String, dynamic>>()
+          .map(PRReviewStage.fromJson)
+          .toList() ??
+          const [],
     );
   }
 
@@ -217,4 +225,40 @@ class PullRequestStats {
   final int needsAttention;
   final int erroredToday;
   final int awaitingReview;
+}
+
+/// Una etapa del timeline de revisión de Kody (`codeReviewTimeline`).
+class PRReviewStage {
+  const PRReviewStage({
+    required this.stageLabel,
+    required this.status,
+    this.createdAt,
+    this.finishedAt,
+    this.visibility,
+    this.message,
+  });
+
+  /// Etiqueta legible ("Agent-Based Code Review", "Kody Review Finished"…).
+  final String stageLabel;
+  final String status;
+  final DateTime? createdAt;
+  final DateTime? finishedAt;
+
+  /// 'primary' (etapas visibles al usuario) o 'secondary' (internas).
+  final String? visibility;
+  final String? message;
+
+  factory PRReviewStage.fromJson(Map<String, dynamic> json) {
+    final metadata = json['metadata'];
+    return PRReviewStage(
+      stageLabel:
+          (json['stageLabel'] ?? json['stageName'] ?? '').toString(),
+      status: (json['status'] ?? '').toString(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      finishedAt: DateTime.tryParse(json['finishedAt']?.toString() ?? ''),
+      visibility:
+          metadata is Map ? metadata['visibility']?.toString() : null,
+      message: json['message']?.toString(),
+    );
+  }
 }

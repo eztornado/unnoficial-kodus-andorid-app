@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/models/pull_request.dart';
 import '../../core/models/suggestion.dart';
 import '../../core/storage/session_controller.dart';
 import 'state_chip.dart';
@@ -108,10 +109,33 @@ class PullRequestDetailScreen extends ConsumerStatefulWidget {
 class _PullRequestDetailScreenState
     extends ConsumerState<PullRequestDetailScreen> {
   late Future<_LoadOutcome> _suggestions;
+  late Future<PullRequest?> _review;
   @override
   void initState() {
     super.initState();
     _suggestions = _loadSuggestions();
+    _review = _loadReviewData();
+  }
+
+  /// Carga los executions de la instancia y localiza este PR (por id, url
+  /// o repo+número) para mostrar el timeline de revisión de Kody.
+  Future<PullRequest?> _loadReviewData() async {
+    final api = ref.read(apiClientProvider);
+    if (api == null) return null;
+    final r = widget.ref;
+    try {
+      final prs = await api.fetchPullRequests();
+      for (final pr in prs) {
+        if (pr.id == r.id ||
+            (r.url != null && r.url!.isNotEmpty && pr.url == r.url) ||
+            (pr.repository == r.repository && pr.number == r.number)) {
+          return pr;
+        }
+      }
+    } catch (_) {
+      // Sin datos de revisión: la sección mostrará su estado vacío.
+    }
+    return null;
   }
 
   Future<_LoadOutcome> _loadSuggestions() async {
@@ -136,7 +160,10 @@ class _PullRequestDetailScreenState
   }
 
   void _reload() {
-    setState(() => _suggestions = _loadSuggestions());
+    setState(() {
+      _suggestions = _loadSuggestions();
+      _review = _loadReviewData();
+    });
   }
 
   @override
@@ -180,6 +207,37 @@ class _PullRequestDetailScreenState
                 ],
               ),
             ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Revisión de Kody',
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 8),
+          FutureBuilder<PullRequest?>(
+            future: _review,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+              }
+              final pr = snapshot.data;
+              if (pr == null) {
+                return const _SuggestionMessageCard(
+                  icon: Icons.search_off,
+                  message: 'Sin información de revisión',
+                  detail: 'No se encontró este PR en las ejecuciones de '
+                      'revisión de la instancia.',
+                );
+              }
+              return _ReviewTimelineCard(pr: pr);
+            },
           ),
           const SizedBox(height: 16),
           Text(
@@ -261,6 +319,160 @@ class _SuggestionsLists extends StatelessWidget {
         ],
       ],
     );
+  }
+}
+
+/// Tarjeta "Revisión de Kody": estado del run + timeline de etapas
+/// (las de visibility 'primary', como la columna de la web).
+class _ReviewTimelineCard extends StatelessWidget {
+  const _ReviewTimelineCard({required this.pr});
+
+  final PullRequest pr;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final stages = pr.reviewTimeline
+        .where((s) => s.visibility != 'secondary')
+        .toList();
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome,
+                  size: 16,
+                  color: theme.colorScheme.primary,
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  'Estado: ${pr.runStatus ?? '—'}',
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const Spacer(),
+                Icon(Icons.check, size: 16, color: Colors.green.shade700),
+                const SizedBox(width: 4),
+                Text(
+                  '${pr.suggestionsSent ?? 0}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: Colors.green.shade700,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Icon(
+                  Icons.warning_amber_rounded,
+                  size: 16,
+                  color: Colors.red.shade700,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${pr.suggestionsUnresolved ?? 0}',
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: Colors.red.shade700,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (stages.isEmpty)
+              Text(
+                'Sin timeline de revisión para este PR.',
+                style: theme.textTheme.bodySmall,
+              )
+            else
+              for (var i = 0; i < stages.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _StageIcon(status: stages[i].status),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              stages[i].stageLabel,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            if (stages[i].message != null &&
+                                stages[i].message!.isNotEmpty &&
+                                stages[i].message != stages[i].stageLabel)
+                              Text(
+                                stages[i].message!,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _hhmm(stages[i].createdAt),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _hhmm(DateTime? d) {
+    if (d == null) return '';
+    return '${d.hour.toString().padLeft(2, '0')}:'
+        '${d.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+/// Icono de estado de una etapa del timeline.
+class _StageIcon extends StatelessWidget {
+  const _StageIcon({required this.status});
+
+  final String status;
+
+  @override
+  Widget build(BuildContext context) {
+    final lower = status.toLowerCase();
+    final (icon, color) = switch (lower) {
+      _ when lower.contains('success') => (
+        Icons.check_circle,
+        Colors.green.shade700,
+      ),
+      _ when lower.contains('running') ||
+            lower.contains('progress') ||
+            lower.contains('started') => (
+        Icons.schedule,
+        Colors.blue.shade700,
+      ),
+      _ when lower.contains('skipped') => (
+        Icons.remove_circle_outline,
+        Colors.grey,
+      ),
+      _ when lower.contains('error') || lower.contains('fail') => (
+        Icons.error_outline,
+        Colors.red.shade700,
+      ),
+      _ => (Icons.radio_button_unchecked, Colors.grey),
+    };
+    return Icon(icon, size: 18, color: color);
   }
 }
 

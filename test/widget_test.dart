@@ -969,8 +969,22 @@ void main() {
         },
       },
       'codeReviewTimeline': [
-        {'uuid': 't1', 'status': 'success'},
-        {'uuid': 't2', 'status': 'success'},
+        {
+          'uuid': 't1',
+          'status': 'success',
+          'stageLabel': 'Kody Review Started',
+          'createdAt': '2026-12-12T13:36:32.404Z',
+          'finishedAt': null,
+          'metadata': {'visibility': 'primary'},
+        },
+        {
+          'uuid': 't2',
+          'status': 'success',
+          'stageLabel': 'Agent-Based Code Review',
+          'createdAt': '2026-12-12T13:36:37.260Z',
+          'finishedAt': '2026-12-12T13:38:40.906Z',
+          'metadata': {'visibility': 'secondary'},
+        },
       ],
       'automationExecution': {'status': 'success', 'errorMessage': null},
     };
@@ -993,6 +1007,15 @@ void main() {
       expect(pr.headBranchRef, 'eztornado/depuracion-conexion-api-selfhosted');
       expect(pr.openedAt, DateTime.utc(2026, 12, 1, 10));
       expect(pr.runStatus, 'success');
+      expect(pr.reviewTimeline, hasLength(2));
+      expect(pr.reviewTimeline.first.stageLabel, 'Kody Review Started');
+      expect(pr.reviewTimeline.first.visibility, 'primary');
+      expect(pr.reviewTimeline.last.stageLabel, 'Agent-Based Code Review');
+      expect(pr.reviewTimeline.last.visibility, 'secondary');
+      expect(
+        pr.reviewTimeline.last.finishedAt,
+        DateTime.utc(2026, 12, 12, 13, 38, 40, 906),
+      );
     });
 
     test('merged=true → merged; closedAt → closed', () {
