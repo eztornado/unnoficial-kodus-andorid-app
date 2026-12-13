@@ -57,10 +57,12 @@ Future<bool> pollAndNotify() async {
     final store = PRSnapshotStore(prefs);
     final previous = await store.loadAll();
     final missCounts = await store.loadMissCounts();
+    final previousRunStatuses = await store.loadRunStatuses();
     final merged = mergeSnapshots(previous, prs, missCounts: missCounts);
     final changes = detectChanges(
       prs,
       statesMap(previous),
+      previousRunStatuses: previousRunStatuses,
       mutedRepos: settings.mutedRepos,
     );
 
@@ -72,16 +74,23 @@ Future<bool> pollAndNotify() async {
     }
 
     await store.saveAll(prs: merged.prs, missCounts: merged.missCounts);
+    // Derivado de la lista fusionada: queda podado igual que el snapshot
+    // (los PRs expulsados no dejan runStatuses huérfanos).
+    await store.saveRunStatuses(runStatusesMap(merged.prs));
     return true;
   } catch (_) {
     return false;
   }
 }
 
-/// Programa el sondeo periódico con la frecuencia indicada (mínimo 15 min).
+/// Programa el sondeo periódico con la frecuencia indicada.
 ///
 /// En Android usa WorkManager; en iOS BGTaskScheduler (no garantiza el
 /// intervalo exacto: iOS decide según el patrón de uso del usuario).
+/// Nota: WorkManager impone un mínimo de 15 min para tareas periódicas en
+/// background — frecuencias menores (el nuevo '1 min') se saturan a ese
+/// mínimo aquí, y el sondeo real por minuto se hace con la app abierta
+/// mediante el Timer de primer plano de HomeShell.
 Future<void> schedulePolling(Duration frequency) async {
   await Workmanager().registerPeriodicTask(
     kPollUniqueName,

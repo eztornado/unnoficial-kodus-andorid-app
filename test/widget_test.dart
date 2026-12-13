@@ -1221,6 +1221,83 @@ void main() {
     });
   });
 
+  group('detectChanges: estado de revisión de Kody (runStatus)', () {
+    final executionItem = <String, dynamic>{
+      'prId': 'exec-rs',
+      'prNumber': 13,
+      'title': 'Brain 2.0',
+      'status': 'open',
+      'merged': false,
+      'repositoryName': 'EZMusicProduction',
+      'author': {'id': '65394541', 'username': 'eztornado', 'name': ''},
+      'openedAt': '2026-12-01T10:00:00.000Z',
+      'updatedAt': '2026-12-12T13:38:51.203Z',
+      'url': 'https://github.com/eztornado/EZMusicProduction/pull/13',
+      'codeReviewTimeline': [
+        {'uuid': 't1', 'status': 'success'},
+      ],
+    };
+    final prInProgress = PullRequest.fromJson({
+      ...executionItem,
+      'automationExecution': {'status': 'in progress'},
+    });
+    final prSuccess = PullRequest.fromJson({
+      ...executionItem,
+      'automationExecution': {'status': 'success'},
+    });
+
+    test('in progress → success notifica reviewStatusChanged', () {
+      final changes = detectChanges(
+        [prSuccess],
+        {prSuccess.id: 'open'},
+        previousRunStatuses: {prSuccess.id: 'in progress'},
+      );
+      expect(changes, hasLength(1));
+      expect(changes.single.type, PRChangeType.reviewStatusChanged);
+      expect(changes.single.title, contains('terminó la revisión'));
+      expect(changes.single.previousRunStatus, 'in progress');
+    });
+
+    test('entrada a "in progress" notifica que Kody está revisando', () {
+      final changes = detectChanges(
+        [prInProgress],
+        {prInProgress.id: 'open'},
+        previousRunStatuses: {prInProgress.id: 'success'},
+      );
+      expect(changes.single.type, PRChangeType.reviewStatusChanged);
+      expect(changes.single.title, contains('está revisando'));
+    });
+
+    test('primer sondeo sin runStatus previo no notifica revisión', () {
+      final changes = detectChanges(
+        [prInProgress],
+        {prInProgress.id: 'open'},
+      );
+      expect(
+        changes.where((c) => c.type == PRChangeType.reviewStatusChanged),
+        isEmpty,
+      );
+    });
+
+    test('mismo runStatus no notifica', () {
+      final changes = detectChanges(
+        [prSuccess],
+        {prSuccess.id: 'open'},
+        previousRunStatuses: {prSuccess.id: 'success'},
+      );
+      expect(
+        changes.where((c) => c.type == PRChangeType.reviewStatusChanged),
+        isEmpty,
+      );
+    });
+
+    test('runStatusesMap registra solo PRs con runStatus', () {
+      final map = runStatusesMap([prSuccess, prInProgress]);
+      expect(map, hasLength(2));
+      expect(map[prSuccess.id], 'success');
+    });
+  });
+
   group('SessionController', () {
     late Map<String, String> written;
     late CredentialsStore store;

@@ -14,6 +14,7 @@ class PRSnapshotStore {
 
   static const _kSnapshot = 'kodus.prSnapshot';
   static const _kMissCounts = 'kodus.prMissCounts';
+  static const _kRunStatuses = 'kodus.prRunStatuses';
 
   /// Límite de entradas para acotar el tamaño del JSON persistido.
   static const _maxEntries = 200;
@@ -38,6 +39,24 @@ class PRSnapshotStore {
   Future<Map<String, String>> loadStates() async => {
     for (final pr in await loadAll()) pr.id: pr.state,
   };
+
+  /// Mapa `id → estado del run de review` del último sondeo (para detectar
+  /// "En progreso" → "Success" — review Kody, PR #25).
+  Future<Map<String, String>> loadRunStatuses() async {
+    final raw = _prefs.getString(_kRunStatuses);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) return {};
+      return decoded.map((k, v) => MapEntry(k, v.toString()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveRunStatuses(Map<String, String> runStatuses) async {
+    await _prefs.setString(_kRunStatuses, jsonEncode(runStatuses));
+  }
 
   /// Repositorios presentes en el snapshot (para la UI de "repos vigilados").
   Future<Set<String>> repositories() async => {

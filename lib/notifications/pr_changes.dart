@@ -1,7 +1,7 @@
 import '../core/models/pull_request.dart';
 
 /// Tipo de cambio detectado en un Pull Request vigilado.
-enum PRChangeType { newPR, stateChanged }
+enum PRChangeType { newPR, stateChanged, reviewStatusChanged }
 
 /// Un cambio detectado sobre un PR: entrada nueva o cambio de estado.
 class PRChange {
@@ -9,6 +9,7 @@ class PRChange {
     required this.type,
     required this.pr,
     this.previousState,
+    this.previousRunStatus,
   });
 
   final PRChangeType type;
@@ -16,6 +17,10 @@ class PRChange {
 
   /// Estado anterior cuando [type] es [PRChangeType.stateChanged].
   final String? previousState;
+
+  /// Estado de revisión anterior cuando [type] es
+  /// [PRChangeType.reviewStatusChanged].
+  final String? previousRunStatus;
 
   /// Título legible para notificaciones.
   String get title {
@@ -26,17 +31,39 @@ class PRChange {
       case PRChangeType.stateChanged:
         return 'PR #$n (${pr.repository}): ${previousState ?? '?'} → '
             '${pr.state}';
+      case PRChangeType.reviewStatusChanged:
+        final newStatus = (pr.runStatus ?? '').toLowerCase();
+        if (newStatus.contains('success') ||
+            newStatus.contains('completed')) {
+          return '✅ Kody terminó la revisión de PR #$n';
+        }
+        if (newStatus.contains('progress') ||
+            newStatus.contains('executing') ||
+            newStatus.contains('running')) {
+          return '🔄 Kody está revisando el PR #$n';
+        }
+        if (newStatus.contains('error') || newStatus.contains('fail')) {
+          return '⚠️ Error en la revisión de PR #$n (${pr.repository})';
+        }
+        return 'PR #$n (${pr.repository}): revisión '
+            '${previousRunStatus ?? '?'} → ${pr.runStatus}';
     }
   }
 }
 
 /// Compara la lista actual de PRs con el snapshot anterior y devuelve los
 /// cambios (nuevos PRs y cambios de estado), ignorando repos silenciados.
+///
+/// [previousRunStatuses] permite detectar además los cambios del estado de
+/// revisión de Kody ("En progreso" → "Success" → notificación). Solo se
+/// emiten para PRs ya conocidos y cuando había un estado previo registrado,
+/// para no generar tormenta de notificaciones en el primer sondeo.
 List<PRChange> detectChanges(
   List<PullRequest> current,
   Map<String, String> previousStates, {
   Set<String> mutedRepos = const {},
   Set<String> mutedIds = const {},
+  Map<String, String> previousRunStatuses = const {},
 }) {
   final changes = <PRChange>[];
   for (final pr in current) {
@@ -47,12 +74,28 @@ List<PRChange> detectChanges(
     final previous = previousStates[pr.id];
     if (previous == null) {
       changes.add(PRChange(type: PRChangeType.newPR, pr: pr));
-    } else if (previous != pr.state) {
+      continue;
+    }
+    if (previous != pr.state) {
       changes.add(
         PRChange(
           type: PRChangeType.stateChanged,
           pr: pr,
           previousState: previous,
+        ),
+      );
+    }
+    final runStatus = pr.runStatus;
+    final previousRun = previousRunStatuses[pr.id];
+    if (previousRun != null &&
+        runStatus != null &&
+        runStatus.isNotEmpty &&
+        previousRun != runStatus) {
+      changes.add(
+        PRChange(
+          type: PRChangeType.reviewStatusChanged,
+          pr: pr,
+          previousRunStatus: previousRun,
         ),
       );
     }
@@ -63,6 +106,12 @@ List<PRChange> detectChanges(
 /// Estados conocidos del snapshot en formato `id → state`.
 Map<String, String> statesMap(List<PullRequest> prs) => {
   for (final pr in prs) pr.id: pr.state,
+};
+
+/// Estados de revisión de Kody en formato `id → runStatus`.
+Map<String, String> runStatusesMap(List<PullRequest> prs) => {
+  for (final pr in prs)
+    if (pr.runStatus != null) pr.id: pr.runStatus!,
 };
 
 /// Estados finales (informativo; la expulsión es por ausencias, ver

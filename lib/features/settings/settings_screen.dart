@@ -201,6 +201,19 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                                 v != null ? _changeInterval(v) : null,
                           ),
                         ),
+                        if (_settings.intervalMinutes < 15)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                            child: Text(
+                              'Con la app abierta se sondea cada '
+                              '${_settings.intervalMinutes} min. En segundo '
+                              'plano Android limita las tareas periódicas a '
+                              '15 min.',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
                         ListTile(
                           leading: const Icon(Icons.refresh),
                           title: const Text('Comprobar ahora'),
