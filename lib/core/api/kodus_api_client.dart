@@ -395,65 +395,72 @@ class KodusApiClient {
     }
     // Solo equipos con id real: Team.fromJson usa 'unknown' por defecto y
     // repetiría teamId=unknown sin error visible (review Kody, PR #25).
+    // Solo equipos con id real: Team.fromJson usa 'unknown' por defecto y
+    // repetiría teamId=unknown sin error visible (review Kody, PR #26).
     final validTeams = teams
         .where((t) => t.id.isNotEmpty && t.id != 'unknown')
         .toList();
+    if (validTeams.isEmpty) {
+      // Compatibilidad: API antiguo sin filtro de equipo.
+      final response = await _dio.get<dynamic>(
+        '/pull-requests/executions',
+        queryParameters: {'limit': limit},
+      );
+      _requireOk(response);
+      final records = _records(response.data);
+      return records.map(PullRequest.fromJson).toList();
+    }
 
-    final byId = <String, PullRequest>{};
-    var anyTeamResponded = false;
-    for (final team in validTeams) {
-      final remaining = limit - byId.length;
-      if (remaining <= 0) break;
-      try {
-        final response = await _dio.get<dynamic>(
-          '/pull-requests/executions',
-          queryParameters: {'teamId': team.id, 'limit': remaining},
-        );
-        _requireOk(response);
-        anyTeamResponded = true;
-        // Dedupe por id: si el API ignora teamId devolvería la misma lista
-        // global por cada equipo (review Kody, PR #25).
-        for (final pr in _records(response.data).map(PullRequest.fromJson)) {
-          byId.putIfAbsent(pr.id, () => pr);
+    // Peticiones en PARALELO, una por equipo (review Kody, PR #26). Si un
+    // equipo falla (4xx/5xx o cuerpo no parseable) no rompe el resto; solo
+    // si NINGUNO devuelve un cuerpo parseable se propaga el error para no
+    // silenciar respuestas inválidas.
+    Object? firstError;
+    StackTrace? firstStack;
+    final results = await Future.wait<(List<PullRequest>, bool)>(
+      validTeams.map((team) async {
+        try {
+          final response = await _dio.get<dynamic>(
+            '/pull-requests/executions',
+            queryParameters: {'teamId': team.id, 'limit': limit},
+          );
+          _requireOk(response);
+          return (
+            prs: _records(response.data).map(PullRequest.fromJson).toList(),
+            parseOk: true,
+          );
+        } catch (e, st) {
+          firstError ??= e;
+          firstStack ??= st;
+          return (prs: const <PullRequest>[], parseOk: false);
         }
-      } catch (_) {
-        // Un equipo que responde 4xx/5xx no debe romper el resto de
-        // equipos (review Kody, PR #25).
-        continue;
+      }),
+    );
+    final merged = <String, PullRequest>{};
+    for (final r in results) {
+      for (final pr in r.$1) {
+        merged.putIfAbsent(pr.id, () => pr);
       }
     }
-    if (anyTeamResponded) {
-      return byId.values.take(limit).toList();
+    if (merged.isEmpty && firstError != null) {
+      Error.throwWithStackTrace(firstError!, firstStack!);
     }
-
-    // Compatibilidad: API antiguo sin filtro de equipo.
-    final response = await _dio.get<dynamic>(
-      '/pull-requests/executions',
-      queryParameters: {'limit': limit},
-    );
-    _requireOk(response);
-    final records = _records(response.data);
-    return records.map(PullRequest.fromJson).toList();
+    return merged.values.take(limit).toList();
   }
 
   /// `GET /pull-requests/executions/totals` + `/summary` — los chips del
   /// panel de PRs (total de ejecuciones/PRs y los contadores diarios).
+  /// Las dos peticiones van en paralelo (review Kody, PR #26).
   Future<PullRequestStats> fetchPullRequestStats({
     required String teamId,
   }) async {
-    final totalsRes = await _dio.get<Map<String, dynamic>>(
-      '/pull-requests/executions/totals',
-      queryParameters: {'teamId': teamId},
-    );
-    _requireOk(totalsRes);
-    final summaryRes = await _dio.get<Map<String, dynamic>>(
-      '/pull-requests/executions/summary',
-      queryParameters: {'teamId': teamId},
-    );
-    _requireOk(summaryRes);
+    final responses = await Future.wait<Map<String, dynamic>>([
+      _getJson('/pull-requests/executions/totals', {'teamId': teamId}),
+      _getJson('/pull-requests/executions/summary', {'teamId': teamId}),
+    ]);
 
-    final totals = _payload(totalsRes.data ?? const {});
-    final summary = _payload(summaryRes.data ?? const {});
+    final totals = _payload(responses[0]);
+    final summary = _payload(responses[1]);
     int readInt(Map m, String k) =>
         (m[k] is num) ? (m[k] as num).toInt() : 0;
 
@@ -467,12 +474,31 @@ class KodusApiClient {
     );
   }
 
-  /// Stats de PRs resolviendo el primer equipo de la organización
+  /// GET JSON con validación de estado, helper interno de los endpoints
+  /// de lectura.
+  Future<Map<String, dynamic>> _getJson(
+    String path,
+    Map<String, String> query,
+  ) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      path,
+      queryParameters: query,
+    );
+    _requireOk(response);
+    return response.data ?? const {};
+  }
+
+  /// Stats de PRs resolviendo el primer equipo válido de la organización
   /// (el executions del 2.2.13 necesita teamId — depuración kodus-api…).
+  /// Un teamId 'unknown' dejaría los chips en estado de error (review
+  /// Kody, PR #26).
   Future<PullRequestStats> fetchPullRequestStatsForOrg() async {
     final teams = await fetchTeams();
-    if (teams.isEmpty) return const PullRequestStats();
-    return fetchPullRequestStats(teamId: teams.first.id);
+    final validTeams = teams
+        .where((t) => t.id.isNotEmpty && t.id != 'unknown')
+        .toList();
+    if (validTeams.isEmpty) return const PullRequestStats();
+    return fetchPullRequestStats(teamId: validTeams.first.id);
   }
 
   /// `GET /pull-requests/suggestions?prUrl=…&repositoryId=…&prNumber=…` —
@@ -757,10 +783,25 @@ class KodusApiClient {
 
   /// `GET /team/` — equipos de la organización autenticada
   /// (TeamListResponseDto).
-  Future<List<Team>> fetchTeams() async {
+  List<Team>? _teamsCache;
+  DateTime? _teamsCacheAt;
+
+  /// `GET /team/` — equipos de la organización, con caché de 5 min para no
+  /// repetir la llamada dos veces por refresco (login de PRs + stats de
+  /// chips — review Kody, PR #26).
+  Future<List<Team>> fetchTeams({bool forceRefresh = false}) async {
+    final cacheValid =
+        _teamsCache != null &&
+        _teamsCacheAt != null &&
+        DateTime.now().difference(_teamsCacheAt!) <
+            const Duration(minutes: 5);
+    if (!forceRefresh && cacheValid) return _teamsCache!;
     final response = await _dio.get<dynamic>('/team/');
     _requireOk(response);
-    return _records(response.data).map(Team.fromJson).toList();
+    final teams = _records(response.data).map(Team.fromJson).toList();
+    _teamsCache = teams;
+    _teamsCacheAt = DateTime.now();
+    return teams;
   }
 
   /// `GET /code-management/repositories/selected?teamId=…` — repositorios
