@@ -21,6 +21,7 @@ class PullRequest {
     this.headBranchRef,
     this.openedAt,
     this.runStatus,
+    this.reviewTimeline = const [],
   });
 
   final String id;
