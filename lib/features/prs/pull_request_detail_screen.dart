@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/pull_request.dart';
 import '../../core/models/suggestion.dart';
@@ -166,6 +167,24 @@ class _PullRequestDetailScreenState
     });
   }
 
+  /// Abre el PR en GitHub (decisiones manuales: merge, comentarios…).
+  Future<void> _openInGitHub() async {
+    final url = widget.ref.url;
+    if (url == null || url.isEmpty) return;
+    try {
+      await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -204,6 +223,14 @@ class _PullRequestDetailScreenState
                       fontWeight: FontWeight.bold,
                     ),
                   ),
+                  if (r.url != null && r.url!.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    OutlinedButton.icon(
+                      onPressed: _openInGitHub,
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: const Text('Ver en GitHub'),
+                    ),
+                  ],
                 ],
               ),
             ),
