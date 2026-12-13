@@ -1239,10 +1239,12 @@ void main() {
     };
     final prInProgress = PullRequest.fromJson({
       ...executionItem,
+      'prId': 'exec-rs-progress',
       'automationExecution': {'status': 'in progress'},
     });
     final prSuccess = PullRequest.fromJson({
       ...executionItem,
+      'prId': 'exec-rs-success',
       'automationExecution': {'status': 'success'},
     });
 
