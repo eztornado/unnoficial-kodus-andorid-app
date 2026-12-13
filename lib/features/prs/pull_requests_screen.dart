@@ -73,7 +73,6 @@ class _PullRequestsViewState extends ConsumerState<_PullRequestsView> {
 
   @override
   Widget build(BuildContext context) {
-    final state = ref.watch(pullRequestsProvider);
     final stats = ref.watch(pullRequestStatsProvider);
     final theme = Theme.of(context);
 

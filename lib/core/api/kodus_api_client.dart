@@ -417,7 +417,7 @@ class KodusApiClient {
     // silenciar respuestas inválidas.
     Object? firstError;
     StackTrace? firstStack;
-    final results = await Future.wait<(List<PullRequest>, bool)>(
+    final results = await Future.wait<({List<PullRequest> prs, bool parseOk})>(
       validTeams.map((team) async {
         try {
           final response = await _dio.get<dynamic>(
@@ -438,7 +438,7 @@ class KodusApiClient {
     );
     final merged = <String, PullRequest>{};
     for (final r in results) {
-      for (final pr in r.$1) {
+      for (final pr in r.prs) {
         merged.putIfAbsent(pr.id, () => pr);
       }
     }
