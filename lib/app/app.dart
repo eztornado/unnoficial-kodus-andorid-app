@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../ui/theme.dart';
 import 'router.dart';
-
 /// Raíz de la aplicación: [MaterialApp.router] con el router y tema globales.
 ///
 /// Tema **dark-first** con los tokens de Kodus (fondo #101019, acento
@@ -17,8 +16,10 @@ class KodusApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'Kodus',
       debugShowCheckedModeBanner: false,
-      theme: buildKodusTheme(),
-      darkTheme: buildKodusTheme(),
+      // Tema único compartido: no reconstruir en cada build
+      // (review Kody, PR #27).
+      theme: AppTheme.kodus,
+      darkTheme: AppTheme.kodus,
       themeMode: ThemeMode.dark,
       routerConfig: router,
     );

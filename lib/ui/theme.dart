@@ -1,10 +1,14 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:google_fonts/google_fonts.dart';
 
 import 'kodus_colors.dart';
 
 /// Tema de Kodus: **dark-first**, fiel a los tokens del panel web
 /// (fondos #101019, acento #f8b76d, DM Sans, tarjetas con borde).
+///
+/// DM Sans está empaquetada como asset (sin descargas en runtime);
+/// [AppTheme.kodus] construye el tema una sola vez.
+///
+/// Requiere la familia 'DM Sans' declarada en pubspec.yaml.
 ThemeData buildKodusTheme() {
   final base = ThemeData(
     useMaterial3: true,
@@ -30,7 +34,7 @@ ThemeData buildKodusTheme() {
     scaffoldBackgroundColor: KodusColors.bg,
   );
 
-  final textTheme = GoogleFonts.dmSansTextTheme(base.textTheme).apply(
+  final textTheme = base.textTheme.apply(
     bodyColor: KodusColors.text,
     displayColor: KodusColors.text,
   );
@@ -160,7 +164,7 @@ ThemeData buildKodusTheme() {
       color: KodusColors.accent,
       linearTrackColor: KodusColors.bg4,
     ),
-    snackBarTheme: SnackBarThemeData(
+      snackBarTheme: SnackBarThemeData(
       backgroundColor: KodusColors.bg4,
       contentTextStyle: textTheme.bodyMedium,
       behavior: SnackBarBehavior.floating,
@@ -170,4 +174,11 @@ ThemeData buildKodusTheme() {
       ),
     ),
   );
+}
+
+/// Instancia única del tema Kodus: `theme` y `darkTheme` comparten el
+/// mismo objeto para no reconstruir el tema (GoogleFonts/textTheme) en
+/// cada build de la raíz (review Kody, PR #27).
+abstract final class AppTheme {
+  static final ThemeData kodus = buildKodusTheme();
 }
