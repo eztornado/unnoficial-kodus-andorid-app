@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/kodus_api_client.dart';
 import '../../core/storage/session_controller.dart';
+import '../../ui/widgets/common.dart';
 
 /// Pantalla inicial de configuración: URL de la instancia self-hosted y
 /// token de acceso de la API.
@@ -165,16 +166,12 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Icon(
-                    Icons.merge_rounded,
-                    size: 64,
-                    color: theme.colorScheme.primary,
-                  ),
-                  const SizedBox(height: 12),
+                  const Align(child: KodusBrand(iconSize: 44)),
+                  const SizedBox(height: 20),
                   Text(
-                    'Conecta tu Kodus',
+                    'Conecta tu instancia',
                     style: theme.textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                     textAlign: TextAlign.center,
                   ),
