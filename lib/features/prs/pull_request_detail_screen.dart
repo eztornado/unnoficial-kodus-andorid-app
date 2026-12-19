@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/suggestion.dart';
 import '../../core/storage/session_controller.dart';
@@ -32,6 +33,9 @@ class PullRequestRef {
   bool get identifiable =>
       (url != null && url!.isNotEmpty) ||
       (repositoryId != null && repositoryId!.isNotEmpty && number != null);
+
+  /// ¿Hay URL externa para abrir el PR en el proveedor (GitHub/GitLab…)?
+  bool get hasExternalUrl => url != null && url!.isNotEmpty;
 
   /// Construye la URI de detalle para un PR (listado o notificación).
   Uri toUri() => Uri(
@@ -108,10 +112,40 @@ class PullRequestDetailScreen extends ConsumerStatefulWidget {
 class _PullRequestDetailScreenState
     extends ConsumerState<PullRequestDetailScreen> {
   late Future<_LoadOutcome> _suggestions;
+
   @override
   void initState() {
     super.initState();
     _suggestions = _loadSuggestions();
+  }
+
+  /// Abre el PR en el proveedor (GitHub/GitLab…) en el navegador.
+  Future<void> _openInProvider() async {
+    final url = widget.ref.url;
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (uri == null || !uri.hasScheme) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('URL del PR no disponible')),
+        );
+      }
+      return;
+    }
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    }
   }
 
   Future<_LoadOutcome> _loadSuggestions() async {
@@ -145,7 +179,19 @@ class _PullRequestDetailScreenState
     final r = widget.ref;
 
     return Scaffold(
-      appBar: AppBar(title: Text('PR #${r.number ?? r.id}')),
+      appBar: AppBar(
+        title: Text('PR #${r.number ?? r.id}'),
+        actions: [
+          // Abrir el PR directamente en el proveedor (GitHub/GitLab…)
+          // cuando la instancia informo su URL.
+          if (r.hasExternalUrl)
+            IconButton(
+              tooltip: 'Abrir en el proveedor',
+              icon: const Icon(Icons.open_in_new),
+              onPressed: _openInProvider,
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
