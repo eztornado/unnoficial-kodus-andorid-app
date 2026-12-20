@@ -34,8 +34,11 @@ class PullRequestRef {
       (url != null && url!.isNotEmpty) ||
       (repositoryId != null && repositoryId!.isNotEmpty && number != null);
 
-  /// ¿Hay URL externa para abrir el PR en el proveedor (GitHub/GitLab…)?
-  bool get hasExternalUrl => url != null && url!.isNotEmpty;
+  /// ¿Hay URL externa segura para abrir el PR en el proveedor
+  /// (GitHub/GitLab…)? Comparte la condición con el lanzamiento para que
+  /// el botón no aparezca cuando el esquema no es abrible (review Kody,
+  /// PR #28).
+  bool get hasExternalUrl => isSafeExternalUrl(url);
 
   /// Solo http/https son URLs externas abribles: esquemas arbitrarios
   /// (javascript:, file:, …) procedentes del backend no deben abrir

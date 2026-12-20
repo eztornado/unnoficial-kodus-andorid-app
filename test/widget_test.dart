@@ -635,6 +635,26 @@ void main() {
       expect(PullRequestRef.isSafeExternalUrl('ftp://x.com/f'), isFalse);
     });
 
+    test('hasExternalUrl comparte la condición segura con el lanzamiento', () {
+      expect(
+        const PullRequestRef(
+          id: 'a',
+          url: 'https://github.com/o/r/pull/1',
+        ).hasExternalUrl,
+        isTrue,
+      );
+      // El botón NO debe aparecer para esquemas no abribles (el lanzamiento
+      // los rechaza — review Kody, PR #28).
+      expect(
+        const PullRequestRef(
+          id: 'a',
+          url: 'javascript:alert(1)',
+        ).hasExternalUrl,
+        isFalse,
+      );
+      expect(const PullRequestRef(id: 'a').hasExternalUrl, isFalse);
+    });
+
     test('PullRequestRef.toUri apunta a /pull-requests/detail con query', () {
       final uri = PullRequestRef(
         id: 'abc-1',
