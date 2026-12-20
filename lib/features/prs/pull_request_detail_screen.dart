@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/models/suggestion.dart';
 import '../../core/storage/session_controller.dart';
@@ -32,6 +33,21 @@ class PullRequestRef {
   bool get identifiable =>
       (url != null && url!.isNotEmpty) ||
       (repositoryId != null && repositoryId!.isNotEmpty && number != null);
+
+  /// ¿Hay URL externa segura para abrir el PR en el proveedor
+  /// (GitHub/GitLab…)? Comparte la condición con el lanzamiento para que
+  /// el botón no aparezca cuando el esquema no es abrible (review Kody,
+  /// PR #28).
+  bool get hasExternalUrl => isSafeExternalUrl(url);
+
+  /// Solo http/https son URLs externas abribles: esquemas arbitrarios
+  /// (javascript:, file:, …) procedentes del backend no deben abrir
+  /// handlers no previstos (review Kody, PR #28).
+  static bool isSafeExternalUrl(String? url) {
+    if (url == null || url.isEmpty) return false;
+    final uri = Uri.tryParse(url);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+  }
 
   /// Construye la URI de detalle para un PR (listado o notificación).
   Uri toUri() => Uri(
@@ -108,10 +124,40 @@ class PullRequestDetailScreen extends ConsumerStatefulWidget {
 class _PullRequestDetailScreenState
     extends ConsumerState<PullRequestDetailScreen> {
   late Future<_LoadOutcome> _suggestions;
+
   @override
   void initState() {
     super.initState();
     _suggestions = _loadSuggestions();
+  }
+
+  /// Abre el PR en el proveedor (GitHub/GitLab…) en el navegador.
+  Future<void> _openInProvider() async {
+    final url = widget.ref.url;
+    if (url == null || url.isEmpty) return;
+    final uri = Uri.tryParse(url);
+    if (!PullRequestRef.isSafeExternalUrl(url) || uri == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('URL del PR no disponible')),
+        );
+      }
+      return;
+    }
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No se pudo abrir el enlace')),
+        );
+      }
+    }
   }
 
   Future<_LoadOutcome> _loadSuggestions() async {
@@ -145,7 +191,19 @@ class _PullRequestDetailScreenState
     final r = widget.ref;
 
     return Scaffold(
-      appBar: AppBar(title: Text('PR #${r.number ?? r.id}')),
+      appBar: AppBar(
+        title: Text('PR #${r.number ?? r.id}'),
+        actions: [
+          // Abrir el PR directamente en el proveedor (GitHub/GitLab…)
+          // cuando la instancia informo su URL.
+          if (r.hasExternalUrl)
+            IconButton(
+              tooltip: 'Abrir en el proveedor',
+              icon: const Icon(Icons.open_in_new),
+              onPressed: _openInProvider,
+            ),
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [

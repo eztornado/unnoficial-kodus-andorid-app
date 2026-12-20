@@ -614,6 +614,47 @@ void main() {
   });
 
   group('deep-link de notificaciones', () {
+    test('isSafeExternalUrl solo acepta http/https', () {
+      expect(PullRequestRef.isSafeExternalUrl(null), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl(''), isFalse);
+      expect(
+        PullRequestRef.isSafeExternalUrl(
+          'https://github.com/org/repo/pull/1',
+        ),
+        isTrue,
+      );
+      expect(
+        PullRequestRef.isSafeExternalUrl('http://gitlab.local/repo/1'),
+        isTrue,
+      );
+      // Esquemas arbitrarios del backend: no abrir handlers no previstos
+      // (review Kody, PR #28).
+      expect(PullRequestRef.isSafeExternalUrl('javascript:alert(1)'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('file:///etc/passwd'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('data:text/html,x'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('ftp://x.com/f'), isFalse);
+    });
+
+    test('hasExternalUrl comparte la condición segura con el lanzamiento', () {
+      expect(
+        const PullRequestRef(
+          id: 'a',
+          url: 'https://github.com/o/r/pull/1',
+        ).hasExternalUrl,
+        isTrue,
+      );
+      // El botón NO debe aparecer para esquemas no abribles (el lanzamiento
+      // los rechaza — review Kody, PR #28).
+      expect(
+        const PullRequestRef(
+          id: 'a',
+          url: 'javascript:alert(1)',
+        ).hasExternalUrl,
+        isFalse,
+      );
+      expect(const PullRequestRef(id: 'a').hasExternalUrl, isFalse);
+    });
+
     test('PullRequestRef.toUri apunta a /pull-requests/detail con query', () {
       final uri = PullRequestRef(
         id: 'abc-1',
