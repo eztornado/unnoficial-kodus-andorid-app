@@ -614,6 +614,27 @@ void main() {
   });
 
   group('deep-link de notificaciones', () {
+    test('isSafeExternalUrl solo acepta http/https', () {
+      expect(PullRequestRef.isSafeExternalUrl(null), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl(''), isFalse);
+      expect(
+        PullRequestRef.isSafeExternalUrl(
+          'https://github.com/org/repo/pull/1',
+        ),
+        isTrue,
+      );
+      expect(
+        PullRequestRef.isSafeExternalUrl('http://gitlab.local/repo/1'),
+        isTrue,
+      );
+      // Esquemas arbitrarios del backend: no abrir handlers no previstos
+      // (review Kody, PR #28).
+      expect(PullRequestRef.isSafeExternalUrl('javascript:alert(1)'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('file:///etc/passwd'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('data:text/html,x'), isFalse);
+      expect(PullRequestRef.isSafeExternalUrl('ftp://x.com/f'), isFalse);
+    });
+
     test('PullRequestRef.toUri apunta a /pull-requests/detail con query', () {
       final uri = PullRequestRef(
         id: 'abc-1',

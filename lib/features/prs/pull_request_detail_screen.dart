@@ -37,6 +37,15 @@ class PullRequestRef {
   /// ¿Hay URL externa para abrir el PR en el proveedor (GitHub/GitLab…)?
   bool get hasExternalUrl => url != null && url!.isNotEmpty;
 
+  /// Solo http/https son URLs externas abribles: esquemas arbitrarios
+  /// (javascript:, file:, …) procedentes del backend no deben abrir
+  /// handlers no previstos (review Kody, PR #28).
+  static bool isSafeExternalUrl(String? url) {
+    if (url == null || url.isEmpty) return false;
+    final uri = Uri.tryParse(url);
+    return uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+  }
+
   /// Construye la URI de detalle para un PR (listado o notificación).
   Uri toUri() => Uri(
     path: '/pull-requests/detail',
@@ -124,7 +133,7 @@ class _PullRequestDetailScreenState
     final url = widget.ref.url;
     if (url == null || url.isEmpty) return;
     final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasScheme) {
+    if (!PullRequestRef.isSafeExternalUrl(url) || uri == null) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('URL del PR no disponible')),
