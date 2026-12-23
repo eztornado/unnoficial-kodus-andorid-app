@@ -84,7 +84,8 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
   @override
   Widget build(BuildContext context) {
     final scansAsync = ref.watch(securityScansProvider);
-    final query = _searchController.text.trim().toLowerCase();
+    final rawQuery = _searchController.text.trim();
+    final query = rawQuery.toLowerCase();
 
     return RefreshIndicator(
       color: KodusColors.accent,
@@ -171,14 +172,18 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
                                 active: _status != null,
                                 onTap: _pickStatus,
                               ),
-                              if (_status != null || query.isNotEmpty)
+                              if (_status != null)
                                 ActiveFilterChip(
-                                  label: _status != null
-                                      ? _statusLabel(_status!)
-                                      : 'Búsqueda: $query',
+                                  label: _statusLabel(_status!),
+                                  onRemove: () =>
+                                      setState(() => _status = null),
+                                ),
+                              if (query.isNotEmpty)
+                                ActiveFilterChip(
+                                  label: 'Búsqueda: $rawQuery',
                                   onRemove: () {
                                     _searchController.clear();
-                                    setState(() => _status = null);
+                                    setState(() {});
                                   },
                                 ),
                               if (_status != null || query.isNotEmpty)

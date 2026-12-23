@@ -380,6 +380,7 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
   int _totalItems = 0;
   bool _loading = true;
   Object? _error;
+  int _requestId = 0;
 
   @override
   void initState() {
@@ -388,14 +389,20 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
   }
 
   Future<void> _loadMore({bool reset = false}) async {
-    // Guard de concurrencia: dos "Cargar más" rápidos o un retry durante
-    // una carga duplicarían reglas (review Kody, PR #11). El reset siempre
-    // pasa para poder reintentar.
+    // Guard de concurrencia: dos "Cargar más" rápidos duplicarían reglas
+    // (review Kody, PR #11). El reset siempre pasa para poder reintentar,
+    // pero invalida cualquier petición en vuelo mediante _requestId para que
+    // un pull-to-refresh no mezcle páginas de dos cargas paralelas.
     if (_loading && !reset) return;
+    final requestId = ++_requestId;
     final api = ref.read(apiClientProvider);
     if (api == null) {
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
+        if (reset) {
+          _rules.clear();
+          _page = 1;
+        }
         _loading = false;
         _error = 'Sin sesión configurada';
       });
@@ -412,7 +419,7 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
     });
     try {
       final page = await api.fetchLibraryRules(page: _page);
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         _rules.addAll(page.rules);
         _totalPages = page.totalPages;
@@ -423,7 +430,7 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
         _loading = false;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || requestId != _requestId) return;
       setState(() {
         if (!reset && _page > 1) _page -= 1; // permite reintentar la página.
         _error = e;
