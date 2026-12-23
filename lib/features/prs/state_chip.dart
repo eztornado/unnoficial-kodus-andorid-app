@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Chip de estado de un PR (ABIERTO, MERGEADO, CERRADO, CAMBIOS…).
+import '../../ui/format.dart';
+import '../../ui/kodus_colors.dart';
+import '../../ui/widgets/common.dart';
+
+/// Badge de estado de un PR con los tokens del panel web.
 class StateChip extends StatelessWidget {
   const StateChip({super.key, required this.state});
 
@@ -8,22 +12,15 @@ class StateChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final (color, label) = switch (state.toLowerCase()) {
-      'open' || 'opened' => (Colors.green, 'ABIERTO'),
-      'merged' => (Colors.indigo, 'MERGEADO'),
-      'closed' => (Colors.red, 'CERRADO'),
-      'changes_requested' || 'changesrequested' => (Colors.orange, 'CAMBIOS'),
-      _ => (theme.colorScheme.onSurfaceVariant, state.toUpperCase()),
+    final normalized = state.toLowerCase();
+    final color = switch (normalized) {
+      'changes_requested' || 'changesrequested' => KodusColors.orange,
+      _ => KodusColors.status(normalized),
     };
-    return Chip(
-      visualDensity: VisualDensity.compact,
-      backgroundColor: color.withValues(alpha: 0.15),
-      side: BorderSide(color: color.withValues(alpha: 0.4)),
-      label: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(color: color),
-      ),
-    );
+    final label = switch (normalized) {
+      'changes_requested' || 'changesrequested' => 'Cambios solicitados',
+      _ => prStateLabel(state),
+    };
+    return StatusBadge(label: label, color: color, dense: true);
   }
 }

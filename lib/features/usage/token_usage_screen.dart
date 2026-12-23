@@ -2,10 +2,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/usage_overview.dart';
-import '../../core/storage/session_controller.dart';
+import '../../core/providers/kodus_providers.dart';
+import '../../ui/format.dart';
+import '../../ui/kodus_colors.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets/common.dart';
 
-/// Pantalla "Uso": consumo de tokens y coste de los reviews de Kody
-/// (`GET /usage/tokens/overview`), últimos 30 días.
+/// Uso de tokens: consumo y coste de los reviews de Kody por periodo,
+/// con serie diaria y desglose por modelo (`GET /usage/tokens/overview`).
 class TokenUsageScreen extends ConsumerStatefulWidget {
   const TokenUsageScreen({super.key});
 
@@ -14,139 +18,254 @@ class TokenUsageScreen extends ConsumerStatefulWidget {
 }
 
 class _TokenUsageScreenState extends ConsumerState<TokenUsageScreen> {
-  late Future<UsageOverview?> _usage;
+  int _days = 30;
 
-  @override
-  void initState() {
-    super.initState();
-    _usage = _load();
-  }
-
-  Future<UsageOverview?> _load() async {
-    final api = ref.read(apiClientProvider);
-    if (api == null) return null;
-    final now = DateTime.now().toUtc();
-    final start = now.subtract(const Duration(days: 30));
-    String fmt(DateTime d) =>
-        '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
-    return api.fetchUsageOverview(startDate: fmt(start), endDate: fmt(now));
-  }
-
-  void _reload() {
-    setState(() => _usage = _load());
+  Future<void> _refresh() async {
+    ref.invalidate(usageOverviewProvider(_days));
+    await ref.read(usageOverviewProvider(_days).future).catchError((_) => null);
   }
 
   @override
   Widget build(BuildContext context) {
+    final usageAsync = ref.watch(usageOverviewProvider(_days));
     final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(title: const Text('Uso de tokens · 30 días')),
-      body: RefreshIndicator(
-        onRefresh: () async => _reload(),
-        child: FutureBuilder<UsageOverview?>(
-          future: _usage,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            if (snapshot.hasError) {
-              return _UsageMessageCard(
-                icon: Icons.cloud_off_outlined,
-                message: 'No se pudo cargar el consumo',
-                detail: snapshot.error.toString(),
-                onRetry: _reload,
-              );
-            }
-            final usage = snapshot.data;
-            if (usage == null) {
-              return const _UsageMessageCard(
-                icon: Icons.lock_outline,
-                message: 'Sin sesión configurada',
-              );
-            }
-            if (usage.isEmpty) {
-              return _UsageMessageCard(
-                icon: Icons.inbox_outlined,
-                message: 'Sin consumo en los últimos 30 días',
-                detail: 'Cuando Kody revise PRs, el consumo aparecerá aquí.',
-                onRetry: _reload,
-              );
-            }
-            return ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+    return RefreshIndicator(
+      color: KodusColors.accent,
+      backgroundColor: KodusColors.cardLv2,
+      onRefresh: _refresh,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.only(bottom: 28),
+        children: [
+          ContentWidth(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.token_outlined,
-                        label: 'Tokens',
-                        value: _formatTokens(usage.totalTokens),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.payments_outlined,
-                        label: 'Coste',
-                        value: '\$${usage.totalCost.toStringAsFixed(2)}',
+                ScreenHeader(
+                  eyebrow: 'Organización',
+                  title: 'Token usage',
+                  subtitle:
+                      'Consumo de tokens y coste de los reviews de Kody en los últimos $_days días.',
+                  actions: [
+                    IconButton(
+                      tooltip: 'Actualizar',
+                      onPressed: _refresh,
+                      icon: const Icon(Icons.refresh, size: 18),
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 34,
+                        height: 34,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
-                if (usage.daily.isNotEmpty) ...[
-                  Text(
-                    'Consumo diario',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  _DailyChart(daily: usage.daily),
-                  const SizedBox(height: 16),
-                ],
-                if (usage.byModel.isNotEmpty) ...[
-                  Text(
-                    'Por modelo',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  for (final m in usage.byModel)
-                    ListTile(
-                      leading: const Icon(Icons.smart_toy_outlined),
-                      title: Text(m.model),
-                      subtitle: Text(_formatTokens(m.tokens)),
-                      trailing: Text(
-                        '\$${m.cost.toStringAsFixed(2)}',
-                        style: theme.textTheme.bodyMedium,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: SegmentedControl<int>(
+                          selected: _days,
+                          compact: true,
+                          onChanged: (value) => setState(() => _days = value),
+                          options: const [
+                            SegmentOption(value: 7, label: '7 días'),
+                            SegmentOption(value: 30, label: '30 días'),
+                            SegmentOption(value: 90, label: '90 días'),
+                          ],
+                        ),
                       ),
-                    ),
-                ],
+                      const SizedBox(height: 12),
+                      if (usageAsync.isLoading && !usageAsync.hasValue)
+                        const LoadingPanel(rows: 3)
+                      else if (usageAsync.hasError && !usageAsync.hasValue)
+                        ErrorPanel(
+                          message: 'No se pudo cargar el consumo',
+                          detail: usageAsync.error.toString(),
+                          onRetry: () =>
+                              ref.invalidate(usageOverviewProvider(_days)),
+                        )
+                      else if (usageAsync.valueOrNull == null)
+                        const EmptyState(
+                          icon: Icons.lock_outline,
+                          title: 'Sin sesión configurada',
+                          detail:
+                              'Conecta tu instancia para consultar el consumo de tokens.',
+                        )
+                      else if (usageAsync.valueOrNull!.isEmpty)
+                        EmptyState(
+                          icon: Icons.inbox_outlined,
+                          title: 'Sin consumo en los últimos $_days días',
+                          detail:
+                              'Cuando Kody revise tus repositorios, el consumo aparecerá aquí.',
+                          actionLabel: 'Actualizar',
+                          onAction: _refresh,
+                        )
+                      else
+                        _UsageBody(usage: usageAsync.valueOrNull!, theme: theme),
+                    ],
+                  ),
+                ),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
+}
 
-  String _formatTokens(int tokens) {
-    if (tokens >= 1000000) {
-      return '${(tokens / 1000000).toStringAsFixed(1)}M';
-    }
-    if (tokens >= 1000) {
-      return '${(tokens / 1000).toStringAsFixed(1)}k';
-    }
-    return '$tokens';
+class _UsageBody extends StatelessWidget {
+  const _UsageBody({required this.usage, required this.theme});
+
+  final UsageOverview usage;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final days = usage.daily.isEmpty ? 1 : usage.daily.length;
+    final maxTokens = usage.byModel.fold<int>(
+      1,
+      (m, item) => item.tokens > m ? item.tokens : m,
+    );
+    final sortedModels = usage.byModel.toList()
+      ..sort((a, b) => b.tokens.compareTo(a.tokens));
+    final topModel = sortedModels.isEmpty ? '—' : sortedModels.first.model;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ResponsiveGrid(
+          minItemWidth: 170,
+          children: [
+            StatCard(
+              icon: Icons.token_outlined,
+              label: 'Tokens totales',
+              value: formatTokens(usage.totalTokens),
+              accent: KodusColors.accent,
+              detail: usage.totalTokens.toString(),
+            ),
+            StatCard(
+              icon: Icons.payments_outlined,
+              label: 'Coste total',
+              value: formatUsd(usage.totalCost),
+              accent: KodusColors.green,
+              detail: 'Periodo seleccionado',
+            ),
+            StatCard(
+              icon: Icons.timeline,
+              label: 'Media diaria',
+              value: formatTokens(usage.totalTokens ~/ days),
+              accent: KodusColors.info,
+              detail: days == 0 ? null : '$days días con serie',
+            ),
+            StatCard(
+              icon: Icons.smart_toy_outlined,
+              label: 'Modelo principal',
+              value: topModel,
+              accent: KodusColors.secondary,
+              detail: '${usage.byModel.length} modelos activos',
+            ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        const SectionHeader(
+          'Consumo diario',
+          subtitle: 'Tokens procesados por día',
+        ),
+        KPanel(
+          padding: const EdgeInsets.fromLTRB(14, 16, 14, 10),
+          child: usage.daily.isEmpty
+              ? const EmptyState(
+                  icon: Icons.bar_chart_outlined,
+                  title: 'Sin serie diaria disponible',
+                  compact: true,
+                )
+              : _DailyChart(daily: usage.daily),
+        ),
+        const SizedBox(height: 18),
+        const SectionHeader(
+          'Desglose por modelo',
+          subtitle: 'Tokens y coste acumulados',
+        ),
+        if (usage.byModel.isEmpty)
+          const EmptyState(
+            icon: Icons.smart_toy_outlined,
+            title: 'Sin desglose por modelo',
+            compact: true,
+          )
+        else
+          KPanel(
+            padding: const EdgeInsets.all(14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var i = 0; i < sortedModels.length; i++)
+                  Padding(
+                    padding: EdgeInsets.only(
+                      bottom: i == sortedModels.length - 1 ? 0 : 14,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 26,
+                              height: 26,
+                              decoration: BoxDecoration(
+                                color: KodusColors.cardLv2,
+                                borderRadius: BorderRadius.circular(6),
+                                border: Border.all(color: KodusColors.border),
+                              ),
+                              child: const Icon(
+                                Icons.smart_toy_outlined,
+                                size: 13,
+                                color: KodusColors.accent,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                sortedModels[i].model,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: KodusColors.text,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              '${formatTokens(sortedModels[i].tokens)} · ${formatUsd(sortedModels[i].cost)}',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: KodusColors.textSecondary,
+                                fontFeatures: kTabularFigures,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 7),
+                        ThinProgress(
+                          value: sortedModels[i].tokens / maxTokens,
+                          color: KodusColors.accent,
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
   }
 }
 
-/// Gráfico de barras simple (sin dependencias externas) de los últimos N días.
+/// Gráfico de barras de los tokens diarios, con tooltip por día.
 class _DailyChart extends StatelessWidget {
   const _DailyChart({required this.daily});
 
@@ -156,27 +275,39 @@ class _DailyChart extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final last = daily.length <= 30 ? daily : daily.sublist(daily.length - 30);
-    final maxTokens = last.fold<int>(1, (m, d) => d.tokens > m ? d.tokens : m);
-
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: SizedBox(
-          height: 96,
+    final maxTokens = last.fold<int>(
+      1,
+      (m, d) => d.tokens > m ? d.tokens : m,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          height: 136,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               for (final d in last)
                 Expanded(
                   child: Tooltip(
-                    message: '${d.date}: ${d.tokens} tokens',
+                    message: '${d.date}: ${formatTokens(d.tokens)} tokens',
                     child: Container(
                       margin: const EdgeInsets.symmetric(horizontal: 1),
-                      height:
-                          (d.tokens / maxTokens * 88).clamp(2.0, 88.0).toDouble(),
+                      height: (d.tokens / maxTokens * 124)
+                          .clamp(2.0, 124.0)
+                          .toDouble(),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.primary.withValues(alpha: 0.7),
-                        borderRadius: BorderRadius.circular(2),
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            KodusColors.accent,
+                            KodusColors.accent.withValues(alpha: 0.4),
+                          ],
+                        ),
+                        borderRadius: const BorderRadius.vertical(
+                          top: Radius.circular(2),
+                        ),
                       ),
                     ),
                   ),
@@ -184,97 +315,33 @@ class _DailyChart extends StatelessWidget {
             ],
           ),
         ),
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  const _StatCard({required this.icon, required this.label, required this.value});
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 8),
+        Row(
           children: [
-            Icon(icon, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(height: 8),
             Text(
-              value,
-              style: theme.textTheme.headlineSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+              last.first.date,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: KodusColors.textDim,
+                fontFeatures: kTabularFigures,
               ),
             ),
+            const Spacer(),
             Text(
-              label,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+              'máx. ${formatTokens(maxTokens)}',
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: KodusColors.textDim,
+                fontFeatures: kTabularFigures,
+              ),
+            ),
+            const Spacer(),
+            Text(
+              last.last.date,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: KodusColors.textDim,
+                fontFeatures: kTabularFigures,
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _UsageMessageCard extends StatelessWidget {
-  const _UsageMessageCard({
-    required this.icon,
-    required this.message,
-    this.detail,
-    this.onRetry,
-  });
-
-  final IconData icon;
-  final String message;
-  final String? detail;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
-                  const SizedBox(height: 12),
-                  Text(message, style: theme.textTheme.titleMedium),
-                  if (detail != null && detail!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      detail!,
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  if (onRetry != null) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
         ),
       ],
     );

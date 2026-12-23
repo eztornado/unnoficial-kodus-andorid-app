@@ -17,7 +17,7 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const _channelId = 'kodus_prs';
-  static const _channelName = 'Pull Requests';
+  static const _channelName = 'Reviews';
   static const _groupId = 'kodus_prs_group';
 
   bool _initialized = false;
@@ -51,7 +51,7 @@ class NotificationService {
         const AndroidNotificationChannel(
           _channelId,
           _channelName,
-          description: 'Nuevos PRs y cambios de estado revisados por Kody',
+          description: 'Nuevas reviews y cambios de estado revisados por Kody',
           importance: Importance.defaultImportance,
         ),
       );
@@ -108,7 +108,7 @@ class NotificationService {
           .map((c) => '• ${c.title}')
           .join('\n');
       await _summary(
-        'Kodus: ${changes.length} cambios en tus PRs',
+        'Kodus: ${changes.length} cambios en tus Reviews',
         summaryBody,
       );
     }
@@ -179,7 +179,7 @@ class NotificationService {
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
-          channelDescription: 'Nuevos PRs y cambios de estado',
+          channelDescription: 'Nuevas reviews y cambios de estado',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
           groupKey: _groupId,
@@ -199,14 +199,14 @@ class NotificationService {
         android: AndroidNotificationDetails(
           _channelId,
           _channelName,
-          channelDescription: 'Nuevos PRs y cambios de estado',
+          channelDescription: 'Nuevas reviews y cambios de estado',
           importance: Importance.defaultImportance,
           priority: Priority.defaultPriority,
           groupKey: _groupId,
           setAsGroupSummary: true,
           styleInformation: InboxStyleInformation(
             [],
-            summaryText: 'Cambios de Pull Requests',
+            summaryText: 'Cambios de Reviews',
           ),
         ),
         iOS: DarwinNotificationDetails(

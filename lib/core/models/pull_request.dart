@@ -1,8 +1,8 @@
-/// Modelo mínimo de un Pull Request revisado por Kody.
+/// Modelo de un Pull Request revisado por Kody.
 ///
-/// El parseo es tolerante porque el shape exacto de
-/// `GET /pull-requests/executions` se afinará contra una instancia real
-/// (ver docs/HITO-1.md, §4).
+/// El parseo es tolerante con las variantes del API (`GET
+/// /pull-requests/executions`): cada item es una ejecución de review, pero
+/// comparte identidad de PR (`prId`, `repositoryId`, `prNumber`) entre runs.
 class PullRequest {
   const PullRequest({
     required this.id,
@@ -16,11 +16,25 @@ class PullRequest {
     this.repositoryId,
     this.suggestionsSent,
     this.suggestionsUnresolved,
+    this.suggestionsFiltered,
+    this.suggestionsFailed,
+    this.suggestionsBySeverity = const {},
     this.reviewsCount,
     this.reviewMode,
     this.headBranchRef,
+    this.baseBranchRef,
     this.openedAt,
+    this.createdAt,
     this.runStatus,
+    this.runError,
+    this.runCreatedAt,
+    this.runUpdatedAt,
+    this.prId,
+    this.provider,
+    this.isDraft = false,
+    this.approvalDecisionKind,
+    this.approvalReason,
+    this.timeline = const [],
   });
 
   final String id;
@@ -36,26 +50,88 @@ class PullRequest {
   /// en `GET /pull-requests/suggestions` cuando no hay URL).
   final String? repositoryId;
 
+  /// Id del PR compartido entre ejecuciones (el web agrupa por `prId`).
+  final String? prId;
+
   /// Sugerencias enviadas por Kody (✓ verde en el panel).
   final int? suggestionsSent;
 
   /// Sugerencias sin resolver (⚠ rojo en el panel).
   final int? suggestionsUnresolved;
 
+  /// Sugerencias retenidas por la configuración (filtro del panel).
+  final int? suggestionsFiltered;
+
+  /// Sugerencias que Kody intentó publicar y fallaron.
+  final int? suggestionsFailed;
+
+  /// Conteo por severidad (`critical`, `high`, `medium`, `low`).
+  final Map<String, int> suggestionsBySeverity;
+
   /// Ejecuciones de review del PR (columna REVIEWS del panel).
   final int? reviewsCount;
 
-  /// Modo de review: balanced, deep scan… (chip bajo la rama).
+  /// Modo de review: balanced, heavy, ultra…
   final String? reviewMode;
 
   /// Rama head del PR.
   final String? headBranchRef;
 
-  /// Cuándo se abrió el PR (texto "opened hace X" del panel).
+  /// Rama base del PR.
+  final String? baseBranchRef;
+
+  /// Cuándo se abrió el PR.
   final DateTime? openedAt;
 
-  /// Estado del run de review del API (automationExecution.status).
+  /// Cuándo se creó el PR en el proveedor.
+  final DateTime? createdAt;
+
+  /// Estado del run de review del API (`automationExecution.status`).
   final String? runStatus;
+
+  /// Error del run de review, si lo hubo.
+  final String? runError;
+
+  /// Inicio / fin del run de review.
+  final DateTime? runCreatedAt;
+  final DateTime? runUpdatedAt;
+
+  /// Proveedor Git: GITHUB, GITLAB, BITBUCKET, AZURE_REPOS.
+  final String? provider;
+
+  final bool isDraft;
+
+  /// Decisión de aprobación del último run (`approve`/`hold`/…).
+  final String? approvalDecisionKind;
+  final String? approvalReason;
+
+  /// Etapas de `codeReviewTimeline`.
+  final List<ReviewTimelineStage> timeline;
+
+  /// Identidad lógica del PR para agrupar ejecuciones.
+  String get groupKey {
+    if (repositoryId != null &&
+        repositoryId!.isNotEmpty &&
+        number != null) {
+      return '$repositoryId#$number';
+    }
+    if (prId != null && prId!.isNotEmpty) return prId!;
+    if (number != null) return '${repository.toLowerCase()}#$number';
+    return id;
+  }
+
+  /// Fecha de referencia para ordenar (igual que el panel: run más reciente).
+  DateTime? get activityAt =>
+      runCreatedAt ?? runUpdatedAt ?? updatedAt ?? openedAt ?? createdAt;
+
+  /// ¿La rama/PR está fusionado?
+  bool get isMerged => state == 'merged';
+
+  /// ¿El PR sigue abierto?
+  bool get isOpen => state == 'open' || state == 'opened';
+
+  /// ¿Tiene sugerencias enviadas?
+  bool get hasSuggestions => (suggestionsSent ?? 0) > 0;
 
   /// Crea un [PullRequest] desde un item de la API, tolerando variantes de
   /// nombres de campo (`pullNumber`/`number`, `repository`/`repo`, …).
@@ -81,17 +157,28 @@ class PullRequest {
 
     final repoJson = json['repository'];
     final repository = repoJson is Map<String, dynamic>
-        ? (repoJson['name'] ?? repoJson['fullName'] ?? repoJson['full_name'] ?? '')
+        ? (repoJson['name'] ??
+                  repoJson['fullName'] ??
+                  repoJson['full_name'] ??
+                  '')
               .toString()
-        : pick(['repository', 'repo', 'repositoryName']);
+        : pick(['repositoryName', 'repository', 'repo', 'repositoryFullName']);
     final repositoryId = repoJson is Map<String, dynamic>
         ? (repoJson['id'] ?? repoJson['uuid'] ?? repoJson['_id'])?.toString()
         : pick(['repositoryId', 'repoId']);
 
-    final updatedRaw = json['updatedAt'] ?? json['updated_at'];
-    final updatedAt = updatedRaw == null
-        ? null
-        : DateTime.tryParse(updatedRaw.toString());
+    DateTime? date(List<String> keys) {
+      for (final k in keys) {
+        final raw = json[k];
+        if (raw != null) {
+          final parsed = DateTime.tryParse(raw.toString());
+          if (parsed != null) return parsed;
+        }
+      }
+      return null;
+    }
+
+    final updatedAt = date(['updatedAt', 'updated_at']);
 
     // El estado del PR: en los executions del API 2.2.13 llega `merged`
     // (bool), `closedAt` (ISO) y `status` — pero ese `status` es el estado
@@ -122,44 +209,99 @@ class PullRequest {
     String author = '';
     if (authorRaw is Map<String, dynamic>) {
       author =
-          (authorRaw['username'] ?? authorRaw['name'] ?? authorRaw['id'] ?? '')
+          (authorRaw['username'] ??
+                  (authorRaw['name']?.toString().isNotEmpty == true
+                      ? authorRaw['name']
+                      : authorRaw['id']) ??
+                  '')
               .toString();
     } else if (authorRaw != null) {
       author = authorRaw.toString();
     }
 
-    // Extras del execution 2.2.13 para la ficha estilo panel web.
     final suggestions = json['suggestionsCount'];
-    final timeline = json['codeReviewTimeline'];
+    final timelineRaw = json['codeReviewTimeline'];
     final automation = json['automationExecution'];
     final openedRaw = json['openedAt'];
+
+    Map<String, int> severityCounts = const {};
+    if (suggestions is Map && suggestions['bySeverity'] is Map) {
+      final raw = suggestions['bySeverity'] as Map;
+      final parsed = <String, int>{};
+      raw.forEach((key, value) {
+        final n = value is num ? value.toInt() : int.tryParse('$value');
+        if (n != null) parsed['$key'] = n;
+      });
+      severityCounts = parsed;
+    }
+
+    final timeline = timelineRaw is List
+        ? timelineRaw
+              .whereType<Map>()
+              .map((e) => ReviewTimelineStage.fromJson(Map<String, dynamic>.from(e)))
+              .toList()
+        : const <ReviewTimelineStage>[];
+
+    String? approvalKind;
+    String? approvalReason;
+    final decision = json['prApprovalDecision'] ?? json['approvalDecision'];
+    if (decision is Map) {
+      approvalKind = decision['kind']?.toString();
+      approvalReason = decision['reason']?.toString();
+    }
+
+    int? intOf(Object? v) {
+      if (v is num) return v.toInt();
+      return int.tryParse(v?.toString() ?? '');
+    }
 
     return PullRequest(
       id: id.isEmpty ? 'unknown' : id,
       title: pick(['title', 'pullRequestTitle', 'name']),
       repository: repository,
-      repositoryId: repositoryId,
+      repositoryId: (repositoryId ?? '').isEmpty ? null : repositoryId,
+      prId: pick(['prId', 'pullRequestId', 'id', 'uuid']).isEmpty
+          ? null
+          : pick(['prId', 'pullRequestId', 'id', 'uuid']),
       state: state.isEmpty ? 'unknown' : state,
       number: number,
       author: author,
       updatedAt: updatedAt,
       url: pick(['url', 'prUrl', 'htmlUrl', 'html_url']),
-      suggestionsSent:
-          (suggestions is Map && suggestions['sent'] is num)
-              ? (suggestions['sent'] as num).toInt()
-              : null,
-      suggestionsUnresolved:
-          (suggestions is Map && suggestions['unresolved'] is num)
-              ? (suggestions['unresolved'] as num).toInt()
-              : null,
-      reviewsCount: timeline is List ? timeline.length : null,
+      suggestionsSent: suggestions is Map ? intOf(suggestions['sent']) : null,
+      suggestionsUnresolved: suggestions is Map
+          ? intOf(suggestions['unresolved'])
+          : null,
+      suggestionsFiltered: suggestions is Map
+          ? intOf(suggestions['filtered'])
+          : null,
+      suggestionsFailed: suggestions is Map
+          ? intOf(suggestions['failed'])
+          : null,
+      suggestionsBySeverity: severityCounts,
+      reviewsCount: timelineRaw is List ? timelineRaw.length : null,
       reviewMode: json['reviewMode']?.toString(),
       headBranchRef: json['headBranchRef']?.toString(),
+      baseBranchRef: json['baseBranchRef']?.toString(),
       openedAt: openedRaw == null
           ? null
           : DateTime.tryParse(openedRaw.toString()),
+      createdAt: date(['createdAt', 'created_at']),
       runStatus:
           (automation is Map ? automation['status'] : null)?.toString(),
+      runError:
+          (automation is Map ? automation['errorMessage'] : null)?.toString(),
+      runCreatedAt: automation is Map
+          ? DateTime.tryParse(automation['createdAt']?.toString() ?? '')
+          : null,
+      runUpdatedAt: automation is Map
+          ? DateTime.tryParse(automation['updatedAt']?.toString() ?? '')
+          : null,
+      provider: json['provider']?.toString(),
+      isDraft: json['isDraft'] == true,
+      approvalDecisionKind: approvalKind,
+      approvalReason: approvalReason,
+      timeline: timeline,
     );
   }
 
@@ -173,7 +315,77 @@ class PullRequest {
     if (author != null) 'author': author,
     if (updatedAt != null) 'updatedAt': updatedAt!.toIso8601String(),
     if (url != null) 'url': url,
+    if (openedAt != null) 'openedAt': openedAt!.toIso8601String(),
+    if (reviewMode != null) 'reviewMode': reviewMode,
+    if (headBranchRef != null) 'headBranchRef': headBranchRef,
+    if (runStatus != null) 'runStatus': runStatus,
   };
+}
+
+/// Etapa de la línea de tiempo de un run (`codeReviewTimeline`).
+class ReviewTimelineStage {
+  const ReviewTimelineStage({
+    required this.status,
+    this.stageName,
+    this.stageLabel,
+    this.message,
+    this.createdAt,
+    this.finishedAt,
+  });
+
+  final String status;
+  final String? stageName;
+  final String? stageLabel;
+  final String? message;
+  final DateTime? createdAt;
+  final DateTime? finishedAt;
+
+  String get label {
+    if (stageLabel != null && stageLabel!.isNotEmpty) return stageLabel!;
+    if (stageName != null && stageName!.isNotEmpty) return stageName!;
+    return 'Stage';
+  }
+
+  factory ReviewTimelineStage.fromJson(Map<String, dynamic> json) {
+    return ReviewTimelineStage(
+      status: json['status']?.toString() ?? 'pending',
+      stageName: json['stageName']?.toString(),
+      stageLabel: json['stageLabel']?.toString(),
+      message: json['message']?.toString(),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ?? ''),
+      finishedAt: DateTime.tryParse(json['finishedAt']?.toString() ?? ''),
+    );
+  }
+}
+
+/// Grupo de ejecuciones de un mismo PR: la más reciente + el historial.
+class PullRequestGroup {
+  const PullRequestGroup({required this.latest, required this.executions});
+
+  final PullRequest latest;
+  final List<PullRequest> executions;
+
+  int get reviewCount => executions.length;
+
+  bool get hasMultipleRuns => executions.length > 1;
+}
+
+/// Agrupa ejecuciones individuales por PR, ordenando por actividad reciente.
+List<PullRequestGroup> groupPullRequests(List<PullRequest> executions) {
+  final byPr = <String, List<PullRequest>>{};
+  for (final pr in executions) {
+    byPr.putIfAbsent(pr.groupKey, () => []).add(pr);
+  }
+  DateTime timeOf(PullRequest p) =>
+      p.activityAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+
+  final groups = byPr.values.map((list) {
+    final sorted = [...list]..sort((a, b) => timeOf(b).compareTo(timeOf(a)));
+    return PullRequestGroup(latest: sorted.first, executions: sorted);
+  }).toList();
+
+  groups.sort((a, b) => timeOf(b.latest).compareTo(timeOf(a.latest)));
+  return groups;
 }
 
 /// Totales de `GET /pull-requests/executions/totals` (chips del panel).
@@ -200,7 +412,7 @@ class PullRequestSummary {
   final int awaitingReview;
 }
 
-/// Combinación de totales + resumen para la pantalla de PRs.
+/// Combinación de totales + resumen para la pantalla de Reviews.
 class PullRequestStats {
   const PullRequestStats({
     this.totalExecutions = 0,

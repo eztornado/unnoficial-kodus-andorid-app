@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/api/kodus_api_client.dart';
 import '../../core/storage/session_controller.dart';
+import '../../ui/kodus_colors.dart';
 import '../../ui/widgets/common.dart';
 
 /// Pantalla inicial de configuración: URL de la instancia self-hosted y
@@ -157,157 +158,193 @@ class _OnboardingScreenState extends ConsumerState<OnboardingScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
+      backgroundColor: KodusColors.bg,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: Form(
-              key: _formKey,
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Align(child: KodusBrand(iconSize: 44)),
-                  const SizedBox(height: 20),
+                  const Align(child: KodusBrand(iconSize: 42)),
+                  const SizedBox(height: 22),
                   Text(
                     'Conecta tu instancia',
-                    style: theme.textTheme.headlineMedium?.copyWith(
+                    style: theme.textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.w700,
+                      color: KodusColors.text,
                     ),
                     textAlign: TextAlign.center,
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 6),
                   Text(
                     'App no oficial para instancias self-hosted de Kodus.\n'
                     'Introduce la URL de tu instancia y autentícate con '
                     'email y contraseña, o con un token de API.',
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 32),
-                  TextFormField(
-                    controller: _urlController,
-                    keyboardType: TextInputType.url,
-                    autocorrect: false,
-                    autofillHints: const [AutofillHints.url],
-                    decoration: const InputDecoration(
-                      labelText: 'URL de la instancia',
-                      hintText: 'https://kodus.midominio.com',
-                      prefixIcon: Icon(Icons.dns_outlined),
-                    ),
-                    validator: (value) {
-                      final v = value?.trim() ?? '';
-                      if (v.isEmpty) {
-                        return 'Introduce la URL de tu instancia';
-                      }
-                      try {
-                        final normalized = KodusApiClient.normalizeBaseUrl(v);
-                        final host = Uri.parse(normalized).host;
-                        if (!host.contains('.')) {
-                          return 'Introduce una URL válida (incluye https://)';
-                        }
-                      } on ArgumentError {
-                        return 'Usa https:// (http solo para localhost o red local)';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 8),
-                  // Alternativa de autenticación: email+contraseña (POST
-                  // /auth/login, el flujo natural del API self-hosted) o
-                  // token manual (depuración self-hosted).
-                  Align(
-                    alignment: Alignment.center,
-                    child: TextButton.icon(
-                      onPressed: _connecting
-                          ? null
-                          : () =>
-                              setState(() => _loginWithEmail = !_loginWithEmail),
-                      icon: Icon(
-                        _loginWithEmail
-                            ? Icons.key_outlined
-                            : Icons.alternate_email,
-                      ),
-                      label: Text(
-                        _loginWithEmail
-                            ? 'Usar token de API'
-                            : 'Iniciar sesión con email y contraseña',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (_loginWithEmail) ...[
-                    TextFormField(
-                      controller: _emailController,
-                      keyboardType: TextInputType.emailAddress,
-                      autocorrect: false,
-                      autofillHints: const [AutofillHints.email],
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        hintText: 'tu@correo.com',
-                        prefixIcon: Icon(Icons.alternate_email),
-                      ),
-                      validator: (value) {
-                        final v = value?.trim() ?? '';
-                        return v.isEmpty ? 'Introduce tu email' : null;
-                      },
-                    ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _passwordController,
-                      obscureText: true,
-                      autocorrect: false,
-                      // Seguridad (review Kody, PR #2): sin sugerencias ni
-                      // autocompletado para que el teclado no memorice.
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.visiblePassword,
-                      decoration: const InputDecoration(
-                        labelText: 'Contraseña',
-                        prefixIcon: Icon(Icons.lock_outline),
-                      ),
-                      validator: (value) =>
-                          (value?.isEmpty ?? true) ? 'Introduce tu contraseña' : null,
-                    ),
-                  ] else ...[
-                    TextFormField(
-                      controller: _tokenController,
-                      obscureText: true,
-                      autocorrect: false,
-                      // Seguridad (review Kody, PR #2): sin sugerencias ni
-                      // autocompletado para que el teclado no memorice el token.
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.visiblePassword,
-                      decoration: const InputDecoration(
-                        labelText: 'Token de API',
-                        hintText: '••••••••••••••••',
-                        prefixIcon: Icon(Icons.key_outlined),
-                      ),
-                      validator: (value) =>
-                          (value?.trim().isEmpty ?? true)
-                              ? 'Introduce tu token de API'
-                              : null,
-                    ),
-                  ],
-                  const SizedBox(height: 24),
-                  FilledButton(
-                    onPressed: _connecting ? null : _connect,
-                    child: _connecting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Text('Conectar'),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    'El token se guarda cifrado en el dispositivo '
-                    '(Keystore / Keychain).',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+                      color: KodusColors.textSecondary,
+                      height: 1.45,
                     ),
                     textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 22),
+                  KPanel(
+                    padding: const EdgeInsets.all(16),
+                    child: Form(
+                      key: _formKey,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextFormField(
+                            controller: _urlController,
+                            keyboardType: TextInputType.url,
+                            autocorrect: false,
+                            autofillHints: const [AutofillHints.url],
+                            decoration: const InputDecoration(
+                              labelText: 'URL de la instancia',
+                              hintText: 'https://kodus.midominio.com',
+                              prefixIcon: Icon(Icons.dns_outlined),
+                            ),
+                            validator: (value) {
+                              final v = value?.trim() ?? '';
+                              if (v.isEmpty) {
+                                return 'Introduce la URL de tu instancia';
+                              }
+                              try {
+                                final normalized =
+                                    KodusApiClient.normalizeBaseUrl(v);
+                                final host = Uri.parse(normalized).host;
+                                if (!host.contains('.')) {
+                                  return 'Introduce una URL válida (incluye https://)';
+                                }
+                              } on ArgumentError {
+                                return 'Usa https:// (http solo para localhost o red local)';
+                              }
+                              return null;
+                            },
+                          ),
+                          const SizedBox(height: 4),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton.icon(
+                              onPressed: _connecting
+                                  ? null
+                                  : () => setState(
+                                      () => _loginWithEmail = !_loginWithEmail,
+                                    ),
+                              icon: Icon(
+                                _loginWithEmail
+                                    ? Icons.key_outlined
+                                    : Icons.alternate_email,
+                                size: 15,
+                              ),
+                              label: Text(
+                                _loginWithEmail
+                                    ? 'Usar token de API'
+                                    : 'Iniciar sesión con email y contraseña',
+                              ),
+                            ),
+                          ),
+                          if (_loginWithEmail) ...[
+                            const SizedBox(height: 4),
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              autocorrect: false,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: const InputDecoration(
+                                labelText: 'Email',
+                                hintText: 'tu@correo.com',
+                                prefixIcon: Icon(Icons.alternate_email),
+                              ),
+                              validator: (value) {
+                                final v = value?.trim() ?? '';
+                                return v.isEmpty ? 'Introduce tu email' : null;
+                              },
+                            ),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: true,
+                              autocorrect: false,
+                              // Seguridad (review Kody, PR #2): sin sugerencias ni
+                              // autocompletado para que el teclado no memorice.
+                              enableSuggestions: false,
+                              keyboardType: TextInputType.visiblePassword,
+                              decoration: const InputDecoration(
+                                labelText: 'Contraseña',
+                                prefixIcon: Icon(Icons.lock_outline),
+                              ),
+                              validator: (value) =>
+                                  (value?.isEmpty ?? true)
+                                      ? 'Introduce tu contraseña'
+                                      : null,
+                            ),
+                          ] else ...[
+                            const SizedBox(height: 4),
+                            TextFormField(
+                              controller: _tokenController,
+                              obscureText: true,
+                              autocorrect: false,
+                              // Seguridad (review Kody, PR #2): sin sugerencias ni
+                              // autocompletado para que el teclado no memorice el token.
+                              enableSuggestions: false,
+                              keyboardType: TextInputType.visiblePassword,
+                              decoration: const InputDecoration(
+                                labelText: 'Token de API',
+                                hintText: '••••••••••••••••',
+                                prefixIcon: Icon(Icons.key_outlined),
+                              ),
+                              validator: (value) =>
+                                  (value?.trim().isEmpty ?? true)
+                                      ? 'Introduce tu token de API'
+                                      : null,
+                            ),
+                          ],
+                          const SizedBox(height: 18),
+                          FilledButton.icon(
+                            onPressed: _connecting ? null : _connect,
+                            icon: _connecting
+                                ? const SizedBox(
+                                    height: 16,
+                                    width: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Icon(Icons.login, size: 16),
+                            label: const Text('Conectar'),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Padding(
+                                padding: EdgeInsets.only(top: 1),
+                                child: Icon(
+                                  Icons.shield_outlined,
+                                  size: 13,
+                                  color: KodusColors.textDim,
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'El token se guarda cifrado en el dispositivo '
+                                  '(Keystore / Keychain).',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: KodusColors.textDim,
+                                    height: 1.35,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ],
               ),

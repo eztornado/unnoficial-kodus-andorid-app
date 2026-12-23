@@ -386,7 +386,33 @@ class KodusApiClient {
   /// fusionan resultados hasta el límite; si no hay equipos o falla la
   /// consulta, se reintenta la query simple por compatibilidad con
   /// versiones antiguas del API.
-  Future<List<PullRequest>> fetchPullRequests({int limit = 50}) async {
+  Future<List<PullRequest>> fetchPullRequests({
+    int limit = 100,
+    Map<String, String> filters = const {},
+  }) {
+    return _fetchExecutions(limit: limit, extraQuery: filters);
+  }
+
+  /// `GET /pull-requests/executions` filtrado por repositorio y número de PR
+  /// — historial de runs de un PR concreto (pantalla de detalle de Review).
+  Future<List<PullRequest>> fetchPullRequestRuns({
+    required String repositoryId,
+    required int prNumber,
+    int limit = 50,
+  }) {
+    return _fetchExecutions(
+      limit: limit,
+      extraQuery: {
+        'repositoryId': repositoryId,
+        'pullRequestNumber': '$prNumber',
+      },
+    );
+  }
+
+  Future<List<PullRequest>> _fetchExecutions({
+    required int limit,
+    Map<String, String> extraQuery = const {},
+  }) async {
     List<Team> teams;
     try {
       teams = await fetchTeams();
@@ -395,8 +421,6 @@ class KodusApiClient {
     }
     // Solo equipos con id real: Team.fromJson usa 'unknown' por defecto y
     // repetiría teamId=unknown sin error visible (review Kody, PR #25).
-    // Solo equipos con id real: Team.fromJson usa 'unknown' por defecto y
-    // repetiría teamId=unknown sin error visible (review Kody, PR #26).
     final validTeams = teams
         .where((t) => t.id.isNotEmpty && t.id != 'unknown')
         .toList();
@@ -404,7 +428,7 @@ class KodusApiClient {
       // Compatibilidad: API antiguo sin filtro de equipo.
       final response = await _dio.get<dynamic>(
         '/pull-requests/executions',
-        queryParameters: {'limit': limit},
+        queryParameters: {'limit': limit, ...extraQuery},
       );
       _requireOk(response);
       final records = _records(response.data);
@@ -422,7 +446,11 @@ class KodusApiClient {
         try {
           final response = await _dio.get<dynamic>(
             '/pull-requests/executions',
-            queryParameters: {'teamId': team.id, 'limit': limit},
+            queryParameters: {
+              'teamId': team.id,
+              'limit': limit,
+              ...extraQuery,
+            },
           );
           _requireOk(response);
           return (
