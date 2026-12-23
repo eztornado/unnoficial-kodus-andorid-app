@@ -4,14 +4,22 @@ import 'package:material_ui/material_ui.dart';
 /// (`apps/web/src/app/globals.css` de kodustech/kodus-ai).
 ///
 /// Kodus es **dark-first**: la app arranca en modo oscuro con estos valores.
+/// Los nombres `cardLv*` y `textPrimary/Secondary/Tertiary` replican los
+/// tokens de Tailwind del web (`--color-card-lv1`, `--color-text-secondary`…)
+/// para que la interfaz móvil hable el mismo idioma visual.
 abstract final class KodusColors {
   // ── Fondos ────────────────────────────────────────────────────────
   static const Color bg = Color(0xFF101019); // fondo base
-  static const Color bg2 = Color(0xFF181825); // tarjetas
-  static const Color bg3 = Color(0xFF202032); // elevado
-  static const Color bg4 = Color(0xFF30304B);
+  static const Color bg2 = Color(0xFF181825); // tarjetas (card-lv1)
+  static const Color bg3 = Color(0xFF202032); // elevado (card-lv2)
+  static const Color bg4 = Color(0xFF30304B); // card-lv3
   static const Color bgInput = Color(0xFF181825);
   static const Color bgElevated = Color(0xFF202032);
+
+  /// Tokens del web: card-lv1 / card-lv2 / card-lv3.
+  static const Color cardLv1 = bg2;
+  static const Color cardLv2 = bg3;
+  static const Color cardLv3 = bg4;
 
   // ── Bordes ────────────────────────────────────────────────────────
   static const Color border = Color(0xFF30304B);
@@ -19,8 +27,11 @@ abstract final class KodusColors {
 
   // ── Texto ─────────────────────────────────────────────────────────
   static const Color text = Color(0xFFF3F3F7);
+  static const Color textPrimary = Color(0xFFFFFFFF);
   static const Color textMuted = Color(0xFFCDCDDF);
+  static const Color textSecondary = Color(0xFFCDCDDF);
   static const Color textDim = Color(0x80F3F3F7); // 50 %
+  static const Color textTertiary = textDim;
 
   // ── Acento de marca (naranja Kodus) ───────────────────────────────
   static const Color accent = Color(0xFFF8B76D);
@@ -29,6 +40,8 @@ abstract final class KodusColors {
   static const Color accentSoft = Color(0x1AF8B76D); // 10 %
   static const Color accentGlow = Color(0x38F8B76D); // 22 %
   static const Color accentFg = Color(0xFF1A0F04); // texto sobre acento
+  static const Color primaryLight = accent;
+  static const Color primaryDark = accentDark;
 
   // ── Secundarios (Kody: violeta) ───────────────────────────────────
   static const Color secondary = Color(0xFFC9BBF2);
@@ -43,20 +56,37 @@ abstract final class KodusColors {
   static const Color orange = Color(0xFFFF8B40);
   static const Color info = Color(0xFF5190FF);
 
+  static const Color success = green;
+  static const Color warning = orange;
+  static const Color alert = yellow;
+  static const Color danger = red;
+
   /// Severidad → color (issues, sugerencias, reglas, escaneos).
   static Color severity(String normalized) => switch (normalized) {
     'critical' => red,
     'high' => orange,
+    'medium' => yellow,
     'low' => info,
-    _ => yellow,
+    _ => textDim,
   };
 
-  /// Color de estado de PR / escaneo.
+  /// Color de estado de PR / escaneo / run de review.
   static Color status(String normalized) => switch (normalized) {
-    'open' || 'opened' || 'queued' || 'running' => info,
-    'merged' || 'completed' => green,
-    'closed' || 'failed' => red,
-    'stopped_by_budget' || 'cancelled' || 'changes_requested' => orange,
+    'open' || 'opened' || 'queued' || 'running' || 'pending' => info,
+    'merged' || 'completed' || 'success' => green,
+    'closed' || 'failed' || 'error' => red,
+    'partial_error' => orange,
+    'stopped_by_budget' || 'cancelled' || 'changes_requested' || 'skipped' =>
+      yellow,
+    'in_progress' || 'executing' => info,
     _ => textDim,
+  };
+
+  /// Color de estado de un issue.
+  static Color issueStatus(String normalized) => switch (normalized) {
+    'open' => red,
+    'resolved' => green,
+    'dismissed' => textDim,
+    _ => info,
   };
 }

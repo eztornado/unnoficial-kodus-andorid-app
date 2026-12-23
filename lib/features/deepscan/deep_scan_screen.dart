@@ -2,9 +2,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/models/security_scan.dart';
-import '../../core/storage/session_controller.dart';
+import '../../core/providers/kodus_providers.dart';
+import '../../ui/format.dart';
+import '../../ui/kodus_colors.dart';
+import '../../ui/theme.dart';
+import '../../ui/widgets/common.dart';
+import '../../ui/widgets/filter_sheet.dart';
 
-/// Escaneos profundos (Deep Scan) de seguridad, en modo lectura.
+/// Deep scan (ALPHA): escaneos profundos de seguridad por repositorio,
+/// en modo lectura y con el lenguaje visual del panel web.
 class DeepScanScreen extends ConsumerStatefulWidget {
   const DeepScanScreen({super.key});
 
@@ -13,74 +19,228 @@ class DeepScanScreen extends ConsumerStatefulWidget {
 }
 
 class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
-  late Future<List<SecurityScan>?> _scans;
+  static const _all = '__all__';
+  static const _statuses = [
+    'queued',
+    'running',
+    'completed',
+    'stopped_by_budget',
+    'failed',
+    'cancelled',
+  ];
+
+  final _searchController = TextEditingController();
+  String? _status;
 
   @override
-  void initState() {
-    super.initState();
-    _scans = _load();
-    // Recarga reactiva: si la sesión se restaura tarde (restore/signIn),
-    // el cambio del cliente dispara la carga sin pull-to-refresh
-    // (propuesta de Kody, PR #13). listenManual se cierra al desmontar.
-    ref.listenManual(apiClientProvider, (previous, next) {
-      if (!identical(previous, next)) _reload();
-    });
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
-  Future<List<SecurityScan>?> _load() {
-    final api = ref.read(apiClientProvider);
-    if (api == null) return Future.value(null);
-    return api.fetchSecurityScans();
+  Future<void> _refresh() async {
+    ref.invalidate(securityScansProvider);
+    try {
+      await ref.read(securityScansProvider.future);
+    } catch (_) {
+      // El error queda reflejado en el AsyncValue del proveedor.
+    }
   }
 
-  void _reload() {
-    setState(() => _scans = _load());
+  String _statusLabel(String s) => switch (s) {
+    'queued' => 'En cola',
+    'running' => 'Ejecutando',
+    'completed' => 'Completado',
+    'stopped_by_budget' => 'Detenido por presupuesto',
+    'failed' => 'Fallido',
+    'cancelled' => 'Cancelado',
+    _ => s,
+  };
+
+  Future<void> _pickStatus() async {
+    final result = await showOptionSheet<String>(
+      context: context,
+      title: 'Estado del escaneo',
+      selected: _status ?? _all,
+      options: [
+        const SheetOption(
+          value: _all,
+          label: 'Cualquier estado',
+          icon: Icons.all_inclusive,
+        ),
+        for (final s in _statuses)
+          SheetOption(
+            value: s,
+            label: _statusLabel(s),
+            icon: Icons.shield_outlined,
+            color: KodusColors.status(s),
+          ),
+      ],
+    );
+    if (result == null || !mounted) return;
+    setState(() => _status = result == _all ? null : result);
   }
 
   @override
   Widget build(BuildContext context) {
+    final scansAsync = ref.watch(securityScansProvider);
+    final query = _searchController.text.trim().toLowerCase();
+
     return RefreshIndicator(
-      onRefresh: () async => _reload(),
-      child: FutureBuilder<List<SecurityScan>?>(
-        future: _scans,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.hasError) {
-            return _ScanMessage(
-              icon: Icons.cloud_off_outlined,
-              message: 'No se pudieron cargar los escaneos',
-              detail: snapshot.error.toString(),
-              onRetry: _reload,
-            );
-          }
-          final scans = snapshot.data;
-          if (scans == null) {
-            // Sin sesión al montar. Ofrece reintento por si la sesión se
-            // restaura más tarde (review Kody, PR #13).
-            return _ScanMessage(
-              icon: Icons.lock_outline,
-              message: 'Sin sesión configurada',
-              detail: 'Cuando la app esté conectada a la instancia, '
-                  'pulsa Reintentar.',
-              onRetry: _reload,
-            );
-          }
-          if (scans.isEmpty) {
-            return _ScanMessage(
-              icon: Icons.security_outlined,
-              message: 'Sin escaneos profundos',
-              detail: 'Los escaneos de seguridad que se ejecuten en tus '
-                  'repositorios aparecerán aquí.',
-            );
-          }
-          return ListView.separated(
+      color: KodusColors.accent,
+      backgroundColor: KodusColors.cardLv2,
+      onRefresh: _refresh,
+      child: Builder(
+        builder: (context) {
+          final scans = scansAsync.valueOrNull;
+          final visible = scans
+              ?.where((scan) {
+                if (_status != null && scan.status.toLowerCase() != _status) {
+                  return false;
+                }
+                if (query.isEmpty) return true;
+                return scan.repository.toLowerCase().contains(query);
+              })
+              .toList();
+
+          return ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            itemCount: scans.length,
-            separatorBuilder: (_, _) => const Divider(height: 1),
-            itemBuilder: (context, i) => _ScanTile(scan: scans[i]),
+            padding: const EdgeInsets.only(bottom: 28),
+            children: [
+              ContentWidth(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ScreenHeader(
+                      eyebrow: 'Producto · ALPHA',
+                      title: 'Deep scan',
+                      count: visible == null ? null : '${visible.length}',
+                      subtitle:
+                          'Escaneos profundos de seguridad sobre tus repositorios, con progreso, hallazgos y gasto.',
+                      actions: [
+                        IconButton(
+                          tooltip: 'Actualizar',
+                          onPressed: _refresh,
+                          icon: const Icon(Icons.refresh, size: 18),
+                          visualDensity: VisualDensity.compact,
+                          constraints: const BoxConstraints.tightFor(
+                            width: 34,
+                            height: 34,
+                          ),
+                        ),
+                      ],
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (scans != null && scans.isNotEmpty) ...[
+                            _ScanSummaryGrid(scans: scans),
+                            const SizedBox(height: 12),
+                          ],
+                          TextField(
+                            controller: _searchController,
+                            onChanged: (_) => setState(() {}),
+                            decoration: InputDecoration(
+                              hintText: 'Buscar por repositorio…',
+                              prefixIcon: const Icon(Icons.search, size: 17),
+                              suffixIcon: _searchController.text.isEmpty
+                                  ? null
+                                  : IconButton(
+                                      tooltip: 'Limpiar búsqueda',
+                                      onPressed: () {
+                                        _searchController.clear();
+                                        setState(() {});
+                                      },
+                                      icon: const Icon(Icons.close, size: 16),
+                                    ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              FilterButton(
+                                label: _status == null
+                                    ? 'Estado'
+                                    : _statusLabel(_status!),
+                                icon: Icons.shield_outlined,
+                                active: _status != null,
+                                onTap: _pickStatus,
+                              ),
+                              if (_status != null || query.isNotEmpty)
+                                ActiveFilterChip(
+                                  label: _status != null
+                                      ? _statusLabel(_status!)
+                                      : 'Búsqueda: $query',
+                                  onRemove: () {
+                                    _searchController.clear();
+                                    setState(() => _status = null);
+                                  },
+                                ),
+                              if (_status != null || query.isNotEmpty)
+                                TextButton(
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _status = null);
+                                  },
+                                  child: const Text('Limpiar filtros'),
+                                ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          if (scansAsync.isLoading && !scansAsync.hasValue)
+                            const LoadingPanel(rows: 4)
+                          else if (scansAsync.hasError && !scansAsync.hasValue)
+                            ErrorPanel(
+                              message: 'No se pudieron cargar los escaneos',
+                              detail: scansAsync.error.toString(),
+                              onRetry: _refresh,
+                            )
+                          else if (scans == null)
+                            EmptyState(
+                              icon: Icons.lock_outline,
+                              title: 'Sin sesión configurada',
+                              detail:
+                                  'Cuando la app esté conectada a la instancia, los escaneos aparecerán aquí.',
+                              actionLabel: 'Reintentar',
+                              onAction: _refresh,
+                            )
+                          else if (scans.isEmpty)
+                            const EmptyState(
+                              icon: Icons.security_outlined,
+                              title: 'Sin escaneos profundos',
+                              detail:
+                                  'Los escaneos de seguridad que se ejecuten en tus repositorios aparecerán aquí.',
+                            )
+                          else if (visible!.isEmpty)
+                            EmptyState(
+                              icon: Icons.filter_alt_off_outlined,
+                              title: 'Sin escaneos con estos filtros',
+                              detail:
+                                  'Prueba con otro estado o limpia la búsqueda.',
+                              actionLabel: 'Limpiar filtros',
+                              onAction: () {
+                                _searchController.clear();
+                                setState(() => _status = null);
+                              },
+                            )
+                          else ...visible.map(
+                            (scan) => Padding(
+                              padding: const EdgeInsets.only(bottom: 7),
+                              child: _ScanCard(scan: scan),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           );
         },
       ),
@@ -88,174 +248,216 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
   }
 }
 
-class _ScanTile extends StatelessWidget {
-  const _ScanTile({required this.scan});
+class _ScanSummaryGrid extends StatelessWidget {
+  const _ScanSummaryGrid({required this.scans});
 
-  final SecurityScan scan;
+  final List<SecurityScan> scans;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final statusColor = switch (scan.status.toLowerCase()) {
-      'completed' => Colors.green,
-      'running' || 'queued' => theme.colorScheme.primary,
-      'failed' => Colors.red,
-      'stopped_by_budget' || 'cancelled' => Colors.orange,
-      _ => theme.colorScheme.onSurfaceVariant,
-    };
+    final running = scans
+        .where((s) => (s.status == 'running' || s.status == 'queued'))
+        .length;
+    final completed = scans.where((s) => s.status == 'completed').length;
+    final failed = scans.where((s) => s.status == 'failed').length;
+    final openFindings = scans.fold<int>(
+      0,
+      (sum, s) => sum + (s.findingsStillOpen ?? 0),
+    );
+    final spend = scans.fold<double>(0, (sum, s) => sum + (s.spendUsd ?? 0));
 
-    return ExpansionTile(
-      shape: const Border(),
-      leading: Icon(Icons.shield_outlined, color: statusColor),
-      title: Text(
-        scan.repository,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodyMedium,
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              scan.statusLabel,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: statusColor,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            if (scan.progressFraction != null) ...[
-              const SizedBox(height: 6),
-              LinearProgressIndicator(
-                value: scan.progressFraction,
-                minHeight: 4,
-                borderRadius: BorderRadius.circular(2),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${scan.unitsDone}/${scan.unitsTotal} unidades',
-                style: theme.textTheme.labelSmall,
-              ),
-            ],
-          ],
-        ),
-      ),
+    return ResponsiveGrid(
+      minItemWidth: 125,
+      maxColumns: 5,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (scan.findingsCreated != null)
-                _MetaRow(
-                  icon: Icons.report_outlined,
-                  text:
-                      'Hallazgos: ${scan.findingsCreated} nuevos'
-                      '${scan.findingsStillOpen != null ? ', ${scan.findingsStillOpen} abiertos' : ''}',
-                ),
-              if (scan.spendUsd != null)
-                _MetaRow(icon: Icons.payments_outlined, text: 'Gasto: \$${scan.spendUsd!.toStringAsFixed(2)}'),
-              if (scan.mode != null)
-                _MetaRow(
-                  icon: Icons.route_outlined,
-                  text: 'Modo: ${scan.mode == 'incremental' ? 'incremental' : 'completo'}',
-                ),
-              if (scan.modelName != null)
-                _MetaRow(icon: Icons.smart_toy_outlined, text: scan.modelName!),
-              if (scan.error != null && scan.error!.isNotEmpty)
-                _MetaRow(icon: Icons.error_outline, text: scan.error!),
-              if (scan.finishedAt != null)
-                _MetaRow(
-                  icon: Icons.schedule_outlined,
-                  text: 'Terminó: ${scan.finishedAt!.toLocal()}',
-                ),
-            ],
-          ),
+        StatCard(
+          icon: Icons.shield_outlined,
+          label: 'Escaneos',
+          value: '${scans.length}',
+          detail: '$completed completados',
+        ),
+        StatCard(
+          icon: Icons.autorenew,
+          label: 'En curso',
+          value: '$running',
+          accent: KodusColors.info,
+        ),
+        StatCard(
+          icon: Icons.error_outline,
+          label: 'Fallidos',
+          value: '$failed',
+          accent: KodusColors.red,
+        ),
+        StatCard(
+          icon: Icons.report_outlined,
+          label: 'Hallazgos abiertos',
+          value: '$openFindings',
+          accent: KodusColors.orange,
+        ),
+        StatCard(
+          icon: Icons.payments_outlined,
+          label: 'Gasto',
+          value: formatUsd(spend),
+          accent: KodusColors.green,
         ),
       ],
     );
   }
 }
 
-class _MetaRow extends StatelessWidget {
-  const _MetaRow({required this.icon, required this.text});
+class _ScanCard extends StatelessWidget {
+  const _ScanCard({required this.scan});
 
-  final IconData icon;
-  final String text;
+  final SecurityScan scan;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Icon(icon, size: 16, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: theme.textTheme.bodySmall,
-              overflow: TextOverflow.ellipsis,
+    final status = scan.status.toLowerCase();
+    final color = KodusColors.status(status);
+    final progress = scan.progressFraction;
+
+    return ExpandablePanel(
+      leading: Container(
+        width: 32,
+        height: 32,
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: color.withValues(alpha: 0.28)),
+        ),
+        child: Icon(Icons.shield_outlined, size: 16, color: color),
+      ),
+      title: Text(
+        scan.repository,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: KodusColors.text,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 5),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StatusBadge(label: scan.statusLabel, color: color, dense: true),
+                if (scan.mode != null && scan.mode!.isNotEmpty)
+                  MetaChip(
+                    icon: Icons.route_outlined,
+                    label: scan.mode == 'incremental' ? 'Incremental' : 'Completo',
+                  ),
+                if (scan.modelName != null && scan.modelName!.isNotEmpty)
+                  MetaChip(
+                    icon: Icons.smart_toy_outlined,
+                    label: scan.modelName!,
+                  ),
+                if (scan.createdAt != null)
+                  MetaChip(
+                    icon: Icons.schedule_outlined,
+                    label: relativeTime(scan.createdAt),
+                  ),
+              ],
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: ThinProgress(
+                      value: progress,
+                      color: color,
+                      height: 5,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${scan.unitsDone}/${scan.unitsTotal} unidades',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: KodusColors.textDim,
+                      fontFeatures: kTabularFigures,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+      children: [
+        if (scan.findingsCreated != null || scan.findingsStillOpen != null)
+          KeyValueRow(
+            label: 'Hallazgos',
+            value: [
+              if (scan.findingsCreated != null)
+                '${scan.findingsCreated} creados',
+              if (scan.findingsStillOpen != null)
+                '${scan.findingsStillOpen} abiertos',
+            ].join(' · '),
+            icon: Icons.report_outlined,
+          ),
+        if (scan.spendUsd != null)
+          KeyValueRow(
+            label: 'Gasto',
+            value: formatUsd(scan.spendUsd!),
+            icon: Icons.payments_outlined,
+          ),
+        if (scan.mode != null)
+          KeyValueRow(
+            label: 'Modo',
+            value: scan.mode == 'incremental' ? 'Incremental' : 'Completo',
+            icon: Icons.route_outlined,
+          ),
+        if (scan.modelName != null && scan.modelName!.isNotEmpty)
+          KeyValueRow(
+            label: 'Modelo',
+            value: scan.modelName!,
+            icon: Icons.smart_toy_outlined,
+          ),
+        if (scan.unitsTotal > 0)
+          KeyValueRow(
+            label: 'Progreso',
+            value: '${scan.unitsDone} / ${scan.unitsTotal} unidades',
+            icon: Icons.stacked_bar_chart,
+          ),
+        if (scan.startedAt != null)
+          KeyValueRow(
+            label: 'Inicio',
+            value: formatDateTime(scan.startedAt),
+            icon: Icons.play_arrow_outlined,
+          ),
+        if (scan.finishedAt != null)
+          KeyValueRow(
+            label: 'Fin',
+            value: formatDateTime(scan.finishedAt),
+            icon: Icons.stop_circle_outlined,
+          ),
+        if (scan.createdAt != null)
+          KeyValueRow(
+            label: 'Creado',
+            value: formatDateTime(scan.createdAt),
+            icon: Icons.schedule_outlined,
+          ),
+        if (scan.error != null && scan.error!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          CodeBlock(label: 'Error', code: scan.error!, color: KodusColors.red),
+        ],
+        if (scan.id != 'unknown') ...[
+          const SizedBox(height: 8),
+          Text(
+            'ID · ${scan.id}',
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: KodusColors.textDim,
+              fontFeatures: kTabularFigures,
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ScanMessage extends StatelessWidget {
-  const _ScanMessage({
-    required this.icon,
-    required this.message,
-    this.detail,
-    this.onRetry,
-  });
-
-  final IconData icon;
-  final String message;
-  final String? detail;
-  final VoidCallback? onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return ListView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      children: [
-        Padding(
-          padding: const EdgeInsets.all(32),
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                children: [
-                  Icon(icon, size: 48, color: theme.colorScheme.onSurfaceVariant),
-                  const SizedBox(height: 12),
-                  Text(message, style: theme.textTheme.titleMedium),
-                  if (detail != null && detail!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      detail!,
-                      style: theme.textTheme.bodySmall,
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                  if (onRetry != null) ...[
-                    const SizedBox(height: 12),
-                    FilledButton.icon(
-                      onPressed: onRetry,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('Reintentar'),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ),
       ],
     );
   }

@@ -22,9 +22,9 @@ class PRChange {
     final n = pr.number ?? 0;
     switch (type) {
       case PRChangeType.newPR:
-        return 'Nuevo PR #$n en ${pr.repository}';
+        return 'Nueva review #$n en ${pr.repository}';
       case PRChangeType.stateChanged:
-        return 'PR #$n (${pr.repository}): ${previousState ?? '?'} → '
+        return 'Review #$n (${pr.repository}): ${previousState ?? '?'} → '
             '${pr.state}';
     }
   }
