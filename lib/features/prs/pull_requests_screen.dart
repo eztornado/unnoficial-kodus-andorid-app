@@ -617,44 +617,19 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
                               _searchController.clear();
                               setState(() {});
                             },
-                            repositoryLabel: _repository == null
-                                ? 'Repositorio'
-                                : 'Repo: ${shortRepo(_repository!)}',
+                            repositoryLabel: 'Repositorio',
                             onRepository: () => _pickRepository(repos),
-                            authorLabel: _author ?? 'Autor',
+                            authorLabel: 'Autor',
                             onAuthor: () => _pickAuthor(authors),
-                            runStatusLabel: _runStatus == null
-                                ? 'Estado del review'
-                                : switch (_runStatus) {
-                                    'success' => 'Success',
-                                    'error' => 'Error',
-                                    'in_progress' => 'En progreso',
-                                    _ => 'Otro',
-                                  },
+                            runStatusLabel: 'Estado del review',
                             onRunStatus: _pickRunStatus,
-                            prStateLabel: _prState == null
-                                ? 'Estado PR'
-                                : prStateLabel(_prState),
+                            prStateLabel: 'Estado PR',
                             onPrState: _pickPrState,
-                            suggestionsLabel: _suggestionFilter == null
-                                ? 'Sugerencias'
-                                : switch (_suggestionFilter) {
-                                    'with' => 'Con sugerencias',
-                                    'without' => 'Sin sugerencias',
-                                    _ => 'Con fallidas',
-                                  },
+                            suggestionsLabel: 'Sugerencias',
                             onSuggestions: _pickSuggestions,
-                            modeLabel: _mode == null
-                                ? 'Modo'
-                                : reviewModeLabel(_mode),
+                            modeLabel: 'Modo',
                             onMode: _pickMode,
-                            dateLabel: _dateRange == null
-                                ? 'Fecha'
-                                : switch (_dateRange) {
-                                    'today' => 'Hoy',
-                                    '7d' => '7 días',
-                                    _ => '30 días',
-                                  },
+                            dateLabel: 'Fecha',
                             onDate: _pickDate,
                             hasRepository: _repository != null,
                             hasAuthor: _author != null,

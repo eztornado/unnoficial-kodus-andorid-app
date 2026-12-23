@@ -402,6 +402,8 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
         if (reset) {
           _rules.clear();
           _page = 1;
+          _totalPages = 1;
+          _totalItems = 0;
         }
         _loading = false;
         _error = 'Sin sesión configurada';
@@ -413,6 +415,8 @@ class _LibraryViewState extends ConsumerState<_LibraryView> {
       if (reset) {
         _rules.clear();
         _page = 1;
+        _totalPages = 1;
+        _totalItems = 0;
       }
       _error = null;
       _loading = true;

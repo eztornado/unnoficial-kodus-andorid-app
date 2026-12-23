@@ -222,17 +222,13 @@ class _IssuesScreenState extends ConsumerState<IssuesScreen> {
                             runSpacing: 6,
                             children: [
                               FilterButton(
-                                label: _severity == null
-                                    ? 'Severidad'
-                                    : severityLabel(_severity),
+                                label: 'Severidad',
                                 icon: Icons.report_outlined,
                                 active: _severity != null,
                                 onTap: _pickSeverity,
                               ),
                               FilterButton(
-                                label: _status == null
-                                    ? 'Estado'
-                                    : issueStatusLabel(_status),
+                                label: 'Estado',
                                 icon: Icons.flag_outlined,
                                 active: _status != null,
                                 onTap: _pickStatus,

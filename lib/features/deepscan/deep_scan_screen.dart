@@ -165,9 +165,7 @@ class _DeepScanScreenState extends ConsumerState<DeepScanScreen> {
                             crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               FilterButton(
-                                label: _status == null
-                                    ? 'Estado'
-                                    : _statusLabel(_status!),
+                                label: 'Estado',
                                 icon: Icons.shield_outlined,
                                 active: _status != null,
                                 onTap: _pickStatus,
