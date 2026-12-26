@@ -10,7 +10,9 @@ class NotificationSettings {
 
   final bool enabled;
 
-  /// Intervalo de sondeo en minutos (mínimo 15 por WorkManager).
+  /// Intervalo de sondeo en minutos. Con 1 el sondeo ocurre en primer
+  /// plano (Timer de la app); en background WorkManager impone un mínimo
+  /// de 15 minutos y redondea hacia arriba.
   final int intervalMinutes;
 
   /// Repositorios silenciados por el usuario.
@@ -27,6 +29,7 @@ class NotificationSettings {
   );
 
   Map<String, String> get validIntervals => const {
+    '1': '1 min',
     '15': '15 min',
     '30': '30 min',
     '60': '1 h',
