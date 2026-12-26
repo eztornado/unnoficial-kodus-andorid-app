@@ -48,6 +48,13 @@ Future<void> main() async {
           Duration(minutes: settings.intervalMinutes)) {
         return;
       }
+      // Solo sondea con la app visible: en background cubre WorkManager
+      // (minimo 15 min) y evitar notificaciones con la UI oculta.
+      final lifecycleState = WidgetsBinding.instance.lifecycleState;
+      if (lifecycleState == AppLifecycleState.paused ||
+          lifecycleState == AppLifecycleState.detached) {
+        return;
+      }
       ultimoSondeo = DateTime.now();
       await pollAndNotify();
     } catch (_) {
