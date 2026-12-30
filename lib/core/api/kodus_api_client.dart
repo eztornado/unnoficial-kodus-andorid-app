@@ -388,9 +388,10 @@ class KodusApiClient {
   /// versiones antiguas del API.
   Future<List<PullRequest>> fetchPullRequests({
     int limit = 100,
+    int page = 1,
     Map<String, String> filters = const {},
   }) {
-    return _fetchExecutions(limit: limit, extraQuery: filters);
+    return _fetchExecutions(limit: limit, page: page, extraQuery: filters);
   }
 
   /// `GET /pull-requests/executions` filtrado por repositorio y número de PR
@@ -411,6 +412,7 @@ class KodusApiClient {
 
   Future<List<PullRequest>> _fetchExecutions({
     required int limit,
+    int page = 1,
     Map<String, String> extraQuery = const {},
   }) async {
     List<Team> teams;
@@ -428,7 +430,7 @@ class KodusApiClient {
       // Compatibilidad: API antiguo sin filtro de equipo.
       final response = await _dio.get<dynamic>(
         '/pull-requests/executions',
-        queryParameters: {'limit': limit, ...extraQuery},
+        queryParameters: {'limit': limit, 'page': page, ...extraQuery},
       );
       _requireOk(response);
       final records = _records(response.data);
@@ -449,6 +451,7 @@ class KodusApiClient {
             queryParameters: {
               'teamId': team.id,
               'limit': limit,
+              'page': page,
               ...extraQuery,
             },
           );
