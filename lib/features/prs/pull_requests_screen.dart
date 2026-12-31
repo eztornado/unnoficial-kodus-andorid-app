@@ -71,6 +71,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
     final paginaSolicitada = _pagina + 1;
     final acumuladoAntes = _acumulado;
     final futureAntes = _future;
+    var aplicado = false;
     setState(() => _cargandoMas = true);
     try {
       final api = ref.read(apiClientProvider);
@@ -92,6 +93,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
             ...mas.where((pr) => !idsExistentes.contains(pr.id)),
           ];
           _hayMas = mas.length >= 100;
+          aplicado = true;
         }
       }
     } catch (e, st) {
@@ -111,7 +113,12 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
       if (mounted) {
         setState(() {
           _cargandoMas = false;
-          _future = Future.value(_acumulado);
+          // Solo repinta con el acumulado si el resultado era vigente;
+          // si una carga de página 1 voló mientras esta cargaba, su
+          // propio _future manda y aquí no se pisa.
+          if (aplicado) {
+            _future = Future.value(_acumulado);
+          }
         });
       }
     }

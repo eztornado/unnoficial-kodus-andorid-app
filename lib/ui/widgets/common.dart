@@ -217,7 +217,11 @@ class ScreenHeader extends StatelessWidget {
                 bloqueTitulo,
                 if (actions.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  Flexible(
+                  // Ancho acotado: las acciones no comprimen el titulo.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.5,
+                    ),
                     child: Wrap(spacing: 6, children: actions),
                   ),
                 ],
