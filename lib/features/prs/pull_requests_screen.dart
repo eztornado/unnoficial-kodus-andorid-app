@@ -95,8 +95,7 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
         }
       }
     } catch (e, st) {
-      debugPrint('Error al cargar más pull requests: $e
-$st');
+      debugPrint('Error al cargar más pull requests: $e\n$st');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
