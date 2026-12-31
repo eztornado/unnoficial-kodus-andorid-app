@@ -236,6 +236,61 @@ class ScreenHeader extends StatelessWidget {
   }
 }
 
+/// Cabecera de sección: título en mayúsculas con acción opcional a la
+/// derecha y subtítulo opcional debajo.
+class SectionHeader extends StatelessWidget {
+  const SectionHeader(
+    this.title, {
+    super.key,
+    this.trailing,
+    this.subtitle,
+    this.padding = const EdgeInsets.only(top: 4, bottom: 8),
+  });
+
+  final String title;
+  final Widget? trailing;
+  final String? subtitle;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: padding,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Flexible(
+                child: Text(
+                  title.toUpperCase(),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: KodusColors.textDim,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+              ),
+              const Spacer(),
+              ?trailing,
+            ],
+          ),
+          if (subtitle != null && subtitle!.isNotEmpty) ...[
+            const SizedBox(height: 3),
+            Text(
+              subtitle!,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: KodusColors.textSecondary,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 /// Tarjeta de métrica (tokens/coste/hallazgos…): icono, valor grande y
 /// etiqueta, sobre tarjeta con borde.
 class StatCard extends StatelessWidget {
