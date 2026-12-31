@@ -217,7 +217,9 @@ class ScreenHeader extends StatelessWidget {
                 bloqueTitulo,
                 if (actions.isNotEmpty) ...[
                   const SizedBox(width: 8),
-                  Wrap(spacing: 6, children: actions),
+                  Flexible(
+                    child: Wrap(spacing: 6, children: actions),
+                  ),
                 ],
               ],
             ),
@@ -262,7 +264,7 @@ class SectionHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Flexible(
+              Expanded(
                 child: Text(
                   title.toUpperCase(),
                   style: theme.textTheme.labelSmall?.copyWith(
@@ -272,7 +274,6 @@ class SectionHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              const Spacer(),
               ?trailing,
             ],
           ),
