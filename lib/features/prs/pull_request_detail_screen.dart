@@ -1243,10 +1243,12 @@ class _SuggestionsSummaryPanel extends StatelessWidget {
                       color: KodusColors.green,
                     ),
                     const SizedBox(width: 6),
-                    Text(
-                      'Kody no generó sugerencias para esta review.',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: KodusColors.textSecondary,
+                    Expanded(
+                      child: Text(
+                        'Kody no generó sugerencias para esta review.',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: KodusColors.textSecondary,
+                        ),
                       ),
                     ),
                   ],

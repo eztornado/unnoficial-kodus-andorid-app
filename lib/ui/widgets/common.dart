@@ -129,65 +129,104 @@ class ScreenHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // En pantallas estrechas el bloque de acciones desplazaría al título
+    // hasta dejarlo sin ancho (eyebrow en vertical letra a letra): el
+    // contenido se apila y las acciones pasan debajo, a lo ancho.
+    final apilado = MediaQuery.of(context).size.width < 560;
+    final bloqueTitulo = Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (eyebrow != null && eyebrow!.isNotEmpty) ...[
+            Text(
+              eyebrow!.toUpperCase(),
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: KodusColors.textDim,
+                letterSpacing: 1.4,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 3),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.baseline,
+            textBaseline: TextBaseline.alphabetic,
+            children: [
+              Flexible(
+                child: Text(
+                  title,
+                  style: theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (count != null && count!.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Text(
+                  count!,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: KodusColors.textDim,
+                    fontFeatures: kTabularFigures,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
     return Padding(
       padding: padding,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (leading != null) ...[leading!, const SizedBox(width: 8)],
-              Expanded(
-                child: Column(
+          if (apilado)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if (eyebrow != null && eyebrow!.isNotEmpty) ...[
-                      Text(
-                        eyebrow!.toUpperCase(),
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: KodusColors.textDim,
-                          letterSpacing: 1.4,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const SizedBox(height: 3),
+                    if (leading != null) ...[
+                      leading!,
+                      const SizedBox(width: 8),
                     ],
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.baseline,
-                      textBaseline: TextBaseline.alphabetic,
-                      children: [
-                        Flexible(
-                          child: Text(
-                            title,
-                            style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                            ),
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (count != null && count!.isNotEmpty) ...[
-                          const SizedBox(width: 8),
-                          Text(
-                            count!,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: KodusColors.textDim,
-                              fontFeatures: kTabularFigures,
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
+                    bloqueTitulo,
                   ],
                 ),
-              ),
-              if (actions.isNotEmpty) ...[
-                const SizedBox(width: 8),
-                Wrap(spacing: 6, children: actions),
+                if (actions.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Wrap(spacing: 6, children: actions),
+                    ),
+                  ),
               ],
-            ],
-          ),
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: 8),
+                ],
+                bloqueTitulo,
+                if (actions.isNotEmpty) ...[
+                  const SizedBox(width: 8),
+                  // Ancho acotado: las acciones no comprimen el titulo.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: MediaQuery.of(context).size.width * 0.5,
+                    ),
+                    child: Wrap(spacing: 6, children: actions),
+                  ),
+                ],
+              ],
+            ),
           if (subtitle != null && subtitle!.isNotEmpty) ...[
             const SizedBox(height: 5),
             Text(
@@ -203,7 +242,8 @@ class ScreenHeader extends StatelessWidget {
   }
 }
 
-/// Encabezado de sección: etiqueta en mayúsculas, estilo web.
+/// Cabecera de sección: título en mayúsculas con acción opcional a la
+/// derecha y subtítulo opcional debajo.
 class SectionHeader extends StatelessWidget {
   const SectionHeader(
     this.title, {
@@ -228,15 +268,16 @@ class SectionHeader extends StatelessWidget {
         children: [
           Row(
             children: [
-              Text(
-                title.toUpperCase(),
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: KodusColors.textDim,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.2,
+              Expanded(
+                child: Text(
+                  title.toUpperCase(),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: KodusColors.textDim,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.2,
+                  ),
                 ),
               ),
-              const Spacer(),
               ?trailing,
             ],
           ),

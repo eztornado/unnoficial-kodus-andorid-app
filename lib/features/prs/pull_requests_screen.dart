@@ -38,6 +38,10 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
   String? _suggestionFilter;
   String? _mode;
   String? _dateRange;
+  List<PullRequest> _acumulado = const <PullRequest>[];
+  int _pagina = 1;
+  bool _hayMas = false;
+  bool _cargandoMas = false;
 
   @override
   void initState() {
@@ -54,7 +58,70 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
   Future<List<PullRequest>> _load() async {
     final api = ref.read(apiClientProvider);
     if (api == null) return const [];
-    return api.fetchPullRequests(limit: 100);
+    final prs = await api.fetchPullRequests(limit: 100);
+    _pagina = 1;
+    _acumulado = prs;
+    _hayMas = prs.length >= 100;
+    return _acumulado;
+  }
+
+  /// Trae la página siguiente y la añade al listado acumulado.
+  Future<void> _cargarMas() async {
+    if (_cargandoMas || !_hayMas) return;
+    final paginaSolicitada = _pagina + 1;
+    final acumuladoAntes = _acumulado;
+    final futureAntes = _future;
+    var aplicado = false;
+    setState(() => _cargandoMas = true);
+    try {
+      final api = ref.read(apiClientProvider);
+      if (api != null) {
+        final mas = await api.fetchPullRequests(
+          limit: 100,
+          page: paginaSolicitada,
+        );
+        // Si un _load/_refresh voló la lista mientras esta carga volaba,
+        // el resultado ya no encaja con el estado: se descarta.
+        final vigente = identical(_future, futureAntes) &&
+            _pagina == paginaSolicitada - 1 &&
+            identical(_acumulado, acumuladoAntes);
+        if (vigente) {
+          _pagina = paginaSolicitada;
+          final idsExistentes = _acumulado.map((pr) => pr.id).toSet();
+          _acumulado = [
+            ..._acumulado,
+            ...mas.where((pr) => !idsExistentes.contains(pr.id)),
+          ];
+          _hayMas = mas.length >= 100;
+          aplicado = true;
+        }
+      }
+    } catch (e, st) {
+      debugPrint('Error al cargar más pull requests: $e\n$st');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('No se pudieron cargar más reviews'),
+            action: SnackBarAction(
+              label: 'Reintentar',
+              onPressed: _cargarMas,
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cargandoMas = false;
+          // Solo repinta con el acumulado si el resultado era vigente;
+          // si una carga de página 1 voló mientras esta cargaba, su
+          // propio _future manda y aquí no se pisa.
+          if (aplicado) {
+            _future = Future.value(_acumulado);
+          }
+        });
+      }
+    }
   }
 
   Future<void> _refresh() async {
@@ -710,6 +777,28 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
                                   ),
                                   onOpenExternal: () =>
                                       _openExternal(group.latest.url),
+                                ),
+                              ),
+                            if (_hayMas)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 4),
+                                child: Center(
+                                  child: _cargandoMas
+                                      ? const SizedBox(
+                                          width: 22,
+                                          height: 22,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.4,
+                                          ),
+                                        )
+                                      : OutlinedButton.icon(
+                                          onPressed: _cargarMas,
+                                          icon: const Icon(
+                                            Icons.unfold_more,
+                                            size: 16,
+                                          ),
+                                          label: const Text('Cargar más'),
+                                        ),
                                 ),
                               ),
                           ],
