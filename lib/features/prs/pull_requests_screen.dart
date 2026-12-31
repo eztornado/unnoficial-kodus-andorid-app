@@ -68,18 +68,45 @@ class _PullRequestsScreenState extends ConsumerState<PullRequestsScreen> {
   /// Trae la página siguiente y la añade al listado acumulado.
   Future<void> _cargarMas() async {
     if (_cargandoMas || !_hayMas) return;
+    final paginaSolicitada = _pagina + 1;
+    final acumuladoAntes = _acumulado;
+    final futureAntes = _future;
     setState(() => _cargandoMas = true);
     try {
       final api = ref.read(apiClientProvider);
       if (api != null) {
-        final mas = await api.fetchPullRequests(limit: 100, page: _pagina + 1);
-        _pagina += 1;
-        final idsExistentes = _acumulado.map((pr) => pr.id).toSet();
-        _acumulado = [
-          ..._acumulado,
-          ...mas.where((pr) => !idsExistentes.contains(pr.id)),
-        ];
-        _hayMas = mas.length >= 100;
+        final mas = await api.fetchPullRequests(
+          limit: 100,
+          page: paginaSolicitada,
+        );
+        // Si un _load/_refresh voló la lista mientras esta carga volaba,
+        // el resultado ya no encaja con el estado: se descarta.
+        final vigente = identical(_future, futureAntes) &&
+            _pagina == paginaSolicitada - 1 &&
+            identical(_acumulado, acumuladoAntes);
+        if (vigente) {
+          _pagina = paginaSolicitada;
+          final idsExistentes = _acumulado.map((pr) => pr.id).toSet();
+          _acumulado = [
+            ..._acumulado,
+            ...mas.where((pr) => !idsExistentes.contains(pr.id)),
+          ];
+          _hayMas = mas.length >= 100;
+        }
+      }
+    } catch (e, st) {
+      debugPrint('Error al cargar más pull requests: $e
+$st');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('No se pudieron cargar más reviews'),
+            action: SnackBarAction(
+              label: 'Reintentar',
+              onPressed: _cargarMas,
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) {
